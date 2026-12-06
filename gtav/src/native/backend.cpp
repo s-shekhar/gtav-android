@@ -177,10 +177,14 @@ REXCVAR_DEFINE_INT32(gtav_native_dump_rt_count, 150, "GTAV",
 // With every saved pipeline compiled at the start, the ones still compiling in play are new (an
 // area's first props, ~150 ms each on an iPhone 17): waiting 40 ms for them only dropped a frame.
 #define GTAV_PIPELINE_WAIT_DEFAULT 8.0
-#else
-// (Mac at a 72 fps lock: a frame has ~3 ms to spare; a longer wait was the worst frame of a drive,
+#elif defined(__APPLE__)
+// Mac only (at a 72 fps lock a frame has ~3 ms to spare; a longer wait was the worst frame of a drive,
 // 20-40 ms. A frame that loses draws is held, the last complete one shown again at the same pace.)
 #define GTAV_PIPELINE_WAIT_DEFAULT 3.0
+#else
+// Android, Linux, Windows: 40 ms. Phones compile pipelines slowly; at 3 ms the draws of a pipeline still
+// compiling were skipped and patches of the world flickered in and out.
+#define GTAV_PIPELINE_WAIT_DEFAULT 40.0
 #endif
 #if defined(__APPLE__) && !TARGET_OS_IPHONE
 #define GTAV_HOLD_WAIT_DEFAULT 6.0
