@@ -17,7 +17,8 @@ SDK_LIB=$ROOT/rexglue-sdk/out/install/android-arm64/lib
 SDL_JAVA=$ROOT/rexglue-sdk/thirdparty/sdl3/android-project/app/src/main/java
 BT=$ANDROID_HOME/build-tools/36.0.0
 JAR=$ANDROID_HOME/platforms/android-36/android.jar
-NDK_LIBCXX=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so
+NDK_BIN=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/${NDK_HOST_TAG:-linux-x86_64}  # env.sh: darwin-x86_64 on a Mac
+NDK_LIBCXX=$NDK_BIN/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so
 KEY=$HOME/android-tools/debug.keystore
 
 mkdir -p "$OUT"
@@ -66,7 +67,7 @@ if [ "${RELEASE:-0}" = 1 ]; then
   cp "$TC_XR/XenosRecomp" $L/libxenosrecomp_exe.so
   cp "$ROOT/rexglue-sdk/out/install/android-arm64/bin/rexglue" $L/librexglue_exe.so
 fi
-"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug stage/lib/arm64-v8a/*.so
+"$NDK_BIN/bin/llvm-strip" --strip-debug stage/lib/arm64-v8a/*.so
 cp base.apk unaligned.apk
 (cd stage && zip -q -X ../unaligned.apk classes.dex && zip -q -X -0 -r ../unaligned.apk lib)
 

@@ -13,7 +13,7 @@
 #   tools/android/make_kit.sh OUT_ZIP [EXPECTED]
 set -euo pipefail
 R="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT=$(realpath -m "$1")
+OUT=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")  # (realpath -m is GNU only)
 EXPECTED=${2:-$R/tools/release/expected.txt}
 DLL=$R/build/android-dll
 CLANG_INC=$R/build/android-llvm/android/lib/clang/19/include

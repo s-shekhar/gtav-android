@@ -34,6 +34,6 @@ cmake -S "$W/wrap" -B "$W/android" -G Ninja \
   -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -Wl,-z,max-page-size=16384"
 nice cmake --build "$W/android" -j"$JOBS" --target XenosRecomp
 mkdir -p "$W/out"
-"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" -o "$W/out/XenosRecomp" \
+"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/${NDK_HOST_TAG:-linux-x86_64}/bin/llvm-strip" -o "$W/out/XenosRecomp" \
   "$W/android/XenosRecomp/XenosRecomp"
 ls -la "$W/out"
