@@ -81,6 +81,7 @@ set(GTAV_SOURCES
     src/native/renderer.cpp
     src/native/shaders.cpp
     src/native/menu.cpp
+    src/native/menu_style.cpp
     src/native/trainer_menu.cpp
     src/native/controls.cpp
     src/native/backend.cpp

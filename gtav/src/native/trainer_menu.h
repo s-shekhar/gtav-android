@@ -5,7 +5,7 @@
 
 namespace gtav::native::trainer_menu {
 
-// Render thread, between the menu window's Begin and End.
-void DrawContents();
+// Render thread, between the menu window's Begin and End. `scale`: the menu's (pixels per design unit).
+void DrawContents(float scale);
 
 }  // namespace gtav::native::trainer_menu

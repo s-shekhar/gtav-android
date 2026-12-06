@@ -5,6 +5,7 @@
 #endif
 #include "touch_controls.h"
 #include "controls.h"
+#include "menu_style.h"
 #include "trainer_menu.h"
 #include "../bug_report.h"
 #include "shader_compiler.h"
@@ -181,25 +182,8 @@ void EnsureContext(uint32_t h) {
 #if GTAV_MENU_PHONE
   g_scale *= 1.6f;  // a 5.4 to 6.7-inch screen driven by fingers: larger text and controls
 #endif
-  ImFontConfig font;
-  font.SizePixels = 15.0f * g_scale;
-  io.Fonts->AddFontDefault(&font);
-  ImGui::StyleColorsDark();
-  ImGuiStyle& style = ImGui::GetStyle();
-  style.WindowRounding = 6.0f;
-  style.FrameRounding = 4.0f;
-#if GTAV_MENU_PHONE
-  // Rows a finger can hit: taller controls with space between them, a slider grab and a scroll
-  // bar wide enough to drag, and a margin around every control that still counts as a hit.
-  style.FramePadding = ImVec2(8.0f, 10.0f);
-  style.ItemSpacing = ImVec2(10.0f, 8.0f);
-  style.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
-  style.WindowPadding = ImVec2(12.0f, 10.0f);
-  style.GrabMinSize = 26.0f;
-  style.ScrollbarSize = 26.0f;
-  style.TouchExtraPadding = ImVec2(3.0f, 3.0f);
-#endif
-  style.ScaleAllSizes(g_scale);
+  menu_style::LoadFont(io, 15.0f * g_scale);
+  menu_style::ApplyTheme(g_scale, GTAV_MENU_PHONE);
   if (previous) ImGui::SetCurrentContext(previous);
 }
 
@@ -237,44 +221,47 @@ void Build(uint32_t fps, double frame_ms) {
   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                                  ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings;
   const bool trainer_page = g_trainer_page.load();
-  if (!ImGui::Begin(trainer_page ? "Trainer" : "Settings", &open, flags)) {
+  if (!ImGui::Begin("Menu###menu", &open, flags)) {
     ImGui::End();
     return;
-  }
-  {
-    const float close_w = 110.0f * g_scale;
-    ImGui::AlignTextToFramePadding();
-    ImGui::Text("%s      %u fps  (%.1f ms per frame)", trainer_page ? "Trainer" : "Settings", fps, frame_ms);
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - close_w);  // left of the scroll bar, if any
-    if (ImGui::Button("Close", ImVec2(close_w, 0.0f))) open = false;
   }
 #else
   ImGui::SetNextWindowPos(ImVec2(40.0f * g_scale, 40.0f * g_scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSize(ImVec2(520.0f * g_scale, 0.0f), ImGuiCond_FirstUseEver);
   const bool trainer_page = g_trainer_page.load();
-  if (!ImGui::Begin(trainer_page ? "Trainer (" GTAV_TRAINER_COMBO " / B to close)" : "Settings (F1 / Esc / B to close)", &open,
-                    ImGuiWindowFlags_NoCollapse)) {
+  if (!ImGui::Begin(trainer_page ? "Trainer (" GTAV_TRAINER_COMBO " / B to close)###menu"
+                                 : "Settings (F1 / Esc / B to close)###menu",
+                    &open, ImGuiWindowFlags_NoCollapse)) {
     ImGui::End();
     return;
   }
-  ImGui::Text("%u fps  (%.1f ms per frame)", fps, frame_ms);
 #endif
+  {  // the pages as tabs, the frame rate beside them (and, on phones, the Close the title bar would hold)
+    if (menu_style::PageTab("Settings", !trainer_page)) g_trainer_page = false;
+    ImGui::SameLine();
+    if (menu_style::PageTab("Trainer", trainer_page)) g_trainer_page = true;
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%u fps  (%.1f ms)", fps, frame_ms);
+#if GTAV_MENU_PHONE
+    const float close_w = 110.0f * g_scale;
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - close_w);  // left of the scroll bar, if any
+    if (ImGui::Button("Close", ImVec2(close_w, 0.0f))) open = false;
+#endif
+  }
   ImGui::Separator();
 
   if (trainer_page) {
-    if (ImGui::Button("Back to settings")) g_trainer_page = false;
-    trainer_menu::DrawContents();
+    trainer_menu::DrawContents(g_scale);
     ImGui::TextDisabled("Controller: " GTAV_TRAINER_COMBO " opens and closes this page; D-pad + A to select, B to close.");
     ImGui::End();
     if (!open) g_open = false;
     return;
   }
-  if (ImGui::Button("Trainer")) g_trainer_page = true;
-
   bool changed = false;
   auto check = [&](const char* label, const char* name, const char* help) {
     bool v = GetBool(name);
-    if (ImGui::Checkbox(label, &v)) {
+    if (menu_style::ToggleRow(label, &v)) {
       SetBool(name, v);
       changed = true;
     }
@@ -381,7 +368,7 @@ void Build(uint32_t fps, double frame_ms) {
                         "resolution above.");
     bool cmaa2 = rex::cvar::GetFlagByName("gtav_native_cmaa2") == "true";
     ImGui::BeginDisabled(upscaler != 3);
-    if (ImGui::Checkbox("CMAA2 anti-aliasing", &cmaa2)) {
+    if (menu_style::ToggleRow("CMAA2 anti-aliasing", &cmaa2)) {
       rex::cvar::SetFlagByName("gtav_native_cmaa2", cmaa2 ? "true" : "false");
       changed = true;
     }
@@ -391,7 +378,7 @@ void Build(uint32_t fps, double frame_ms) {
                         "frame alone, keeping textures and text sharp (no ghosting). For MetalFX Spatial.");
     bool framegen = rex::cvar::GetFlagByName("gtav_native_metalfx_framegen") == "true";
     ImGui::BeginDisabled(upscaler != 2);
-    if (ImGui::Checkbox("Frame generation", &framegen)) {
+    if (menu_style::ToggleRow("Frame generation", &framegen)) {
       rex::cvar::SetFlagByName("gtav_native_metalfx_framegen", framegen ? "true" : "false");
       changed = true;
     }
@@ -468,7 +455,7 @@ void Build(uint32_t fps, double frame_ms) {
           "Off: it is drawn from its first frame, with a short hitch while it is built.");
     {
       bool fast = std::atoi(rex::cvar::GetFlagByName("gpu_skip_rendering_lag_ms").c_str()) < std::atoi(kSafeGpuLag);
-      if (ImGui::Checkbox("Low GPU latency", &fast)) {
+      if (menu_style::ToggleRow("Low GPU latency", &fast)) {
         rex::cvar::SetFlagByName("gpu_skip_rendering_lag_ms", fast ? kFastGpuLag : kSafeGpuLag);
         changed = true;
       }
@@ -481,7 +468,7 @@ void Build(uint32_t fps, double frame_ms) {
       // --gtav_native_cube_every: the reflection cube (6 faces, ~345 draws a frame) redrawn every
       // second frame. S23 FE, heat-capped, same-run A/B: +2-5% fps, GPU -1.0 to -1.7 ms a frame.
       bool half = std::atoi(rex::cvar::GetFlagByName("gtav_native_cube_every").c_str()) >= 2;
-      if (ImGui::Checkbox("Reflections every other frame", &half)) {
+      if (menu_style::ToggleRow("Reflections every other frame", &half)) {
         rex::cvar::SetFlagByName("gtav_native_cube_every", half ? "2" : "1");
         changed = true;
       }
