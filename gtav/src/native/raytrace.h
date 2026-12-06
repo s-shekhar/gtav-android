@@ -18,12 +18,6 @@
 
 namespace gtav::native::raytrace {
 
-#ifdef __APPLE__
-// The device has hardware ray tracing (and --gtav_rt_shadows is on).
-bool Available();
-// --gtav_rt_hybrid: BeginSunShadows/FinishSunShadows in place of ApplySunShadows.
-bool Hybrid();
-
 // A mesh's texture: what a ray hitting it sees (its colour); a cut-out's alpha (foliage, fences)
 // also lets rays pass where it is under the reference.
 struct Material {
@@ -34,21 +28,6 @@ struct Material {
   bool cutout = false;      // alpha tested (else the texture only colours what rays hit)
   bool glass = false;       // see-through: rays pass, dimmed and tinted by its alpha and colour
 };
-
-// A mesh instance of this frame (world: the row-vector world matrix, gWorld). `fill` gives its
-// positions (xyz floats), triangle list indices and, with a material, texture coordinates (uv
-// floats per vertex) the first time the mesh is seen; false: unusable.
-using FillFn = std::function<bool(std::vector<float>& positions, std::vector<uint32_t>& indices,
-                                  std::vector<float>* uvs)>;
-void AddInstance(uint64_t key, const float world[16], const Material* material, const FillFn& fill);
-// Whether the next AddInstance/AddDynamic calls' objects cast shadows (the game draws them into
-// its shadow maps); non-casters still occlude ambient light, bounce light and reflections.
-void SetCaster(bool caster);
-// A mesh whose vertices move (skinned peds and vehicles): this frame's positions (xyz, before
-// `world`), its triangle list indices and, with a material, texture coordinates. In this frame's
-// scene only; its structure is refitted while the key's vertex and index counts stay the same.
-void AddDynamic(uint64_t key, const float world[16], const Material* material, const std::vector<float>& positions,
-                const std::vector<uint32_t>& indices, const std::vector<float>* uvs);
 
 struct ShadowInputs {
   plume::RenderTexture* target = nullptr;  // the shadow pass's render target (multiplied in)
@@ -62,17 +41,6 @@ struct ShadowInputs {
   uint64_t frame = 0;
   uint32_t write_mask = 0xF;               // the pass's channels (plume bits: 1 R, 2 G, 4 B, 8 A)
 };
-// Builds the frame's acceleration structures and multiplies the sun's visibility into the target.
-// False: nothing done (the caller lets the game's own shadow pass draw).
-bool ApplySunShadows(plume::RenderCommandList* list, const ShadowInputs& in);
-
-// The same, combined with the game's cascades: BeginSunShadows before the game's pass draws (keeps
-// the target's channels), FinishSunShadows after it (the cascades' factor is what the pass
-// multiplied in). The cascades keep what the acceleration structures do not hold (skinned peds and
-// vehicles, alpha-tested foliage) and give way where the world's own ray-traced shadow is.
-// False: nothing done (no FinishSunShadows).
-bool BeginSunShadows(plume::RenderCommandList* list, const ShadowInputs& in);
-void FinishSunShadows(plume::RenderCommandList* list);
 
 // A local light (point or spot) about to draw additively into `target`: its soft visibility over
 // its screen rectangle into the target's alpha (the light draws must then blend src * dst alpha).
@@ -92,13 +60,6 @@ struct LightInputs {
   float cone_cos = -2.0f;     // a spot's widest edge (cosine, from c142): nothing past it is lit by it
   uint64_t frame = 0;
 };
-// Whether the light gets a shadow (checked before the pass is touched; ShadowLight then draws it).
-bool AcceptLight(const LightInputs& in);
-bool ShadowLight(plume::RenderCommandList* list, const LightInputs& in);
-// Every light the frame draws (also those not shadowed): what lights the rays' hits off screen.
-// color: the light's colour times its intensity; cone: GTA's c142 (y: the cosine of a spot's edge).
-void AddLight(const float pos[3], float range, const float color[3], int type, const float dir[3], float cone_cos);
-void EndLights(plume::RenderCommandList* list);
 
 // Ray-traced ambient occlusion written over GTA's SSAO result (its 640x360 target's red channel,
 // after the game's last SSAO draw). False: nothing done.
@@ -111,15 +72,6 @@ struct AoInputs {
   bool history = false;
   uint64_t frame = 0;
 };
-bool AmbientOcclusion(plume::RenderCommandList* list, const AoInputs& in);
-// The scene's depth kept for the indirect pass when the sun's shadow pass did not keep it (rain,
-// where the game has no shadow pass), whether or not ambient occlusion runs.
-void KeepDepth(plume::RenderCommandList* list, plume::RenderTexture* scene_depth, uint64_t frame);
-// The G-buffer's specular target (EDRAM 480: R intensity, G gloss), kept for this frame's
-// reflections (in every weather: the sun's shadow pass does not run in rain).
-// (resolved per tile: the source pixels x, y, w, h go to dx, dy of the kept copy)
-void KeepSpecular(plume::RenderCommandList* list, plume::RenderTexture* specular, uint64_t frame, const uint32_t rect[4],
-                  const uint32_t at[2], uint32_t full_w, uint32_t full_h);
 
 // Ray-traced indirect light and reflections added to the lit scene (the resolved HDR scene the
 // post-processing is about to read). False: nothing done.
@@ -135,13 +87,85 @@ struct IndirectInputs {
   bool history = false;
   uint64_t frame = 0;
 };
+
+// A mesh instance of this frame (world: the row-vector world matrix, gWorld). `fill` gives its
+// positions (xyz floats), triangle list indices and, with a material, texture coordinates (uv
+// floats per vertex) the first time the mesh is seen; false: unusable.
+using FillFn = std::function<bool(std::vector<float>& positions, std::vector<uint32_t>& indices,
+                                  std::vector<float>* uvs)>;
+
+#ifdef __APPLE__
+// The device has hardware ray tracing (and --gtav_rt_shadows is on).
+bool Available();
+// --gtav_rt_hybrid: BeginSunShadows/FinishSunShadows in place of ApplySunShadows.
+bool Hybrid();
+
+
+void AddInstance(uint64_t key, const float world[16], const Material* material, const FillFn& fill);
+// Whether the next AddInstance/AddDynamic calls' objects cast shadows (the game draws them into
+// its shadow maps); non-casters still occlude ambient light, bounce light and reflections.
+void SetCaster(bool caster);
+// A mesh whose vertices move (skinned peds and vehicles): this frame's positions (xyz, before
+// `world`), its triangle list indices and, with a material, texture coordinates. In this frame's
+// scene only; its structure is refitted while the key's vertex and index counts stay the same.
+void AddDynamic(uint64_t key, const float world[16], const Material* material, const std::vector<float>& positions,
+                const std::vector<uint32_t>& indices, const std::vector<float>* uvs);
+
+// Builds the frame's acceleration structures and multiplies the sun's visibility into the target.
+// False: nothing done (the caller lets the game's own shadow pass draw).
+bool ApplySunShadows(plume::RenderCommandList* list, const ShadowInputs& in);
+
+// The same, combined with the game's cascades: BeginSunShadows before the game's pass draws (keeps
+// the target's channels), FinishSunShadows after it (the cascades' factor is what the pass
+// multiplied in). The cascades keep what the acceleration structures do not hold (skinned peds and
+// vehicles, alpha-tested foliage) and give way where the world's own ray-traced shadow is.
+// False: nothing done (no FinishSunShadows).
+bool BeginSunShadows(plume::RenderCommandList* list, const ShadowInputs& in);
+void FinishSunShadows(plume::RenderCommandList* list);
+
+// Whether the light gets a shadow (checked before the pass is touched; ShadowLight then draws it).
+bool AcceptLight(const LightInputs& in);
+bool ShadowLight(plume::RenderCommandList* list, const LightInputs& in);
+// Every light the frame draws (also those not shadowed): what lights the rays' hits off screen.
+// color: the light's colour times its intensity; cone: GTA's c142 (y: the cosine of a spot's edge).
+void AddLight(const float pos[3], float range, const float color[3], int type, const float dir[3], float cone_cos);
+void EndLights(plume::RenderCommandList* list);
+
+bool AmbientOcclusion(plume::RenderCommandList* list, const AoInputs& in);
+// The scene's depth kept for the indirect pass when the sun's shadow pass did not keep it (rain,
+// where the game has no shadow pass), whether or not ambient occlusion runs.
+void KeepDepth(plume::RenderCommandList* list, plume::RenderTexture* scene_depth, uint64_t frame);
+// The G-buffer's specular target (EDRAM 480: R intensity, G gloss), kept for this frame's
+// reflections (in every weather: the sun's shadow pass does not run in rain).
+// (resolved per tile: the source pixels x, y, w, h go to dx, dy of the kept copy)
+void KeepSpecular(plume::RenderCommandList* list, plume::RenderTexture* specular, uint64_t frame, const uint32_t rect[4],
+                  const uint32_t at[2], uint32_t full_w, uint32_t full_h);
+
 bool Indirect(plume::RenderCommandList* list, const IndirectInputs& in);
 
 // Ends the frame's instance list (after ApplySunShadows or when it did not run).
 void EndFrame();
 #else
+// Not Apple: no ray tracing. The data types above are shared; the calls do nothing and say so.
 inline bool Available() { return false; }
 inline bool Hybrid() { return false; }
+inline void AddInstance(uint64_t, const float[16], const Material*, const FillFn&) {}
+inline void SetCaster(bool) {}
+inline void AddDynamic(uint64_t, const float[16], const Material*, const std::vector<float>&,
+                       const std::vector<uint32_t>&, const std::vector<float>*) {}
+inline bool ApplySunShadows(plume::RenderCommandList*, const ShadowInputs&) { return false; }
+inline bool BeginSunShadows(plume::RenderCommandList*, const ShadowInputs&) { return false; }
+inline void FinishSunShadows(plume::RenderCommandList*) {}
+inline bool AcceptLight(const LightInputs&) { return false; }
+inline bool ShadowLight(plume::RenderCommandList*, const LightInputs&) { return false; }
+inline void AddLight(const float[3], float, const float[3], int, const float[3], float) {}
+inline void EndLights(plume::RenderCommandList*) {}
+inline bool AmbientOcclusion(plume::RenderCommandList*, const AoInputs&) { return false; }
+inline void KeepDepth(plume::RenderCommandList*, plume::RenderTexture*, uint64_t) {}
+inline void KeepSpecular(plume::RenderCommandList*, plume::RenderTexture*, uint64_t, const uint32_t[4],
+                         const uint32_t[2], uint32_t, uint32_t) {}
+inline bool Indirect(plume::RenderCommandList*, const IndirectInputs&) { return false; }
+inline void EndFrame() {}
 #endif
 
 }  // namespace gtav::native::raytrace

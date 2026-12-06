@@ -2620,11 +2620,21 @@ class Renderer {
 #ifdef __APPLE__
   SDL_MetalView metal_view_ = nullptr;
   plume::RenderWindow render_window_ = {};
-  // Auto HDR (--gtav_native_hdr, read at start): the swap chain's format and the present's options.
+  static inline std::atomic<bool> ios_background_{false}, ios_drained_{false};
+#elif defined(__ANDROID__)
+  plume::RenderWindow render_window_ = nullptr;  // ANativeWindow* of SDLActivity's surface
+#endif
+#endif
+  // Auto HDR (--gtav_native_hdr, Metal only, read at start; off elsewhere): the swap chain's format
+  // and the present's options.
   bool hdr_ = false;
   plume::RenderFormat swap_format_ = kSwapchainFormat;
   uint32_t PresentMode() const {
     return (REXCVAR_GET(gtav_native_tv_look) ? Backend::kPresentTvLook : 0) | (hdr_ ? Backend::kPresentHdr : 0);
+  }
+  float PresentPeak() const {
+    return hdr_ ? std::clamp(std::min(float(REXCVAR_GET(gtav_native_hdr_peak)), display_hdr::Headroom()), 1.0f, 16.0f)
+                : 1.0f;
   }
   // Widescreen: the screen's shape while the game draws its world or its pause menu; 16:9 with the
   // blurred side bars for the logos, videos and loading screens (made for 16:9: they were
@@ -2635,15 +2645,6 @@ class Renderer {
     else frames_without_world_ = std::min(frames_without_world_ + 1, 1000);
     return frames_without_world_ > 30 ? 16.0f / 9.0f : WidescreenAspect();
   }
-  float PresentPeak() const {
-    return hdr_ ? std::clamp(std::min(float(REXCVAR_GET(gtav_native_hdr_peak)), display_hdr::Headroom()), 1.0f, 16.0f)
-                : 1.0f;
-  }
-  static inline std::atomic<bool> ios_background_{false}, ios_drained_{false};
-#elif defined(__ANDROID__)
-  plume::RenderWindow render_window_ = nullptr;  // ANativeWindow* of SDLActivity's surface
-#endif
-#endif
   std::unique_ptr<plume::RenderInterface> interface_;
   std::unique_ptr<plume::RenderDevice> device_;
   std::unique_ptr<plume::RenderCommandQueue> queue_cmd_;
