@@ -18,6 +18,16 @@ the translated shaders) is made on your own computer and stays there.
 > download link. This project's GPL license covers only our own code and cannot give anyone the
 > right to share Rockstar's.
 
+> [!NOTE]
+> **This is a fork: [`s-shekhar/gtav-android`](https://github.com/s-shekhar/gtav-android)**, of
+> [`andrewnakas/gtav-recomp`](https://github.com/andrewnakas/gtav-recomp). Its `main` is upstream's
+> **PR #91** plus Android work: widescreen from the phone's own aspect ratio, a cooler render scale with the
+> GSR upscaler by default, a new menu look, a **single-player trainer** (controller: **LB + L3** settings,
+> **RB + R3** trainer), and updates that install **without rebuilding the game on the phone**. It is source
+> only: no APK or game files are published here, and the Releases below are upstream's. What changed, how to
+> build it and what is not verified: [`docs/FORK_CHANGES.md`](docs/FORK_CHANGES.md) and
+> [`docs/ANDROID_TRAINER.md`](docs/ANDROID_TRAINER.md).
+
 **Downloads: [Releases](https://github.com/andrewnakas/gtav-recomp/releases).** Pick the package
 for your computer (Windows, Linux or macOS). Every package can also build the **iPhone** and
 **Android** versions, so you never need a separate phone download.
@@ -83,7 +93,7 @@ from them.
 ## Settings and controls
 
 - **Settings menu**: F1 (with keyboard and mouse), Esc (controller only), or RB + Back on a
-  controller. Fullscreen (also F11 / Alt+Enter), Resolution (up to 2560x1440, applies on the next
+  controller (**LB + L3** on Android in this fork; the trainer is RB + R3 there, LB + Back elsewhere). Fullscreen (also F11 / Alt+Enter), Resolution (up to 2560x1440, applies on the next
   start), Language, frame rate limit, VSync, stereo mix and the renderer options.
 - **Keyboard and mouse**: GTA V PC's default keys, switching with what you do (on foot, driving,
   flying, bicycle, submarine, parachute, pause menu). Mouse wheel and 1-9 select weapons, F5-F7
@@ -188,6 +198,12 @@ folders `game`, `update` and `user` from your game folder's `data` into the phon
 `android/shader_cache` in your game folder, press Build for Android again, and choose the new pack on
 the phone.
 
+### This fork's Android additions
+
+Widescreen, render scale 13/16 with the GSR 1 upscaler, a "GTA V" app name and icon, the trainer, and
+updates that keep the game you built: [`docs/FORK_CHANGES.md`](docs/FORK_CHANGES.md). The trainer's controls,
+list of cheats and what is unverified: [`docs/ANDROID_TRAINER.md`](docs/ANDROID_TRAINER.md).
+
 ## Performance
 
 Rough numbers measured during development; your hardware will differ.
@@ -241,6 +257,7 @@ Release scripts: `tools/release/build_release_macos.sh` (+ `IOS_SHELL=1` for the
   phone builds), `main.cpp` (Windows), `main_linux.cpp` (GTK/terminal), `main_mac.mm` (AppKit)
 - `tools/game_dll/`: interface generation, the reference hashes' sources, dev builds of the game library
 - `tools/ios/`, `tools/android/`: phone builds, shells, shader tools, deploy scripts
+- `tools/menu_preview/`: host-side preview and controller-navigation check of the menu (no game or phone)
 - `tools/release/`: release packaging, taint scanning, READMEs shipped in the packages
 - `scripts/`: manifest derivation, XEX / STFS / ISO extraction
 - `docs/`: status, handoffs and process documents

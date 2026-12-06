@@ -659,6 +659,8 @@ wait no longer spins (poll sentinel woke it), controller pumping rate-limited.
 - Final sustained run (cool start to 44 C battery, GPU 317-492 MHz): 24-36 fps, mostly 26-35.
 - Measured off: load-op clears, record thread, coarse shading (available as cvars).
 
+(This fork's Android changes: [`FORK_CHANGES.md`](FORK_CHANGES.md); the trainer: [`ANDROID_TRAINER.md`](ANDROID_TRAINER.md).)
+
 ## When does the phone build the game again?
 
 The game library (`libgtav_game.so`, an hour of codegen and compiling on the phone) is made from a
