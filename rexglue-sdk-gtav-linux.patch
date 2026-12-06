@@ -449,10 +449,10 @@ index c8751b7..59c657b 100644
    // fractions of a pixel, and truncating each event drops slow movement.
 diff --git a/include/rex/input/pad_remap.h b/include/rex/input/pad_remap.h
 new file mode 100644
-index 00000000..73879981
+index 0000000..2ef7571
 --- /dev/null
 +++ b/include/rex/input/pad_remap.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,26 @@
 +/**
 + * @file        input/pad_remap.h
 + * @brief       Remapping of real controllers' buttons and triggers (title settings).
@@ -474,10 +474,6 @@ index 00000000..73879981
 +
 +// map[physical] = what the game sees; identity = no remap. Any thread.
 +void SetPadRemap(const std::array<uint8_t, kPadControlCount>& map);
-+
-+// While muted, real pads read as untouched (every button, trigger and stick at rest): a menu drawn over the
-+// game uses the pad without the game acting on it. Any thread.
-+void SetPadMuted(bool muted);
 +
 +// Applies the remap to one real pad's state (InputSystem, synthetic devices excluded).
 +void ApplyPadRemap(X_INPUT_STATE& state);
@@ -4772,10 +4768,10 @@ index 3f9422d..157dce4 100644
    // Withdraw the request too, or an update queued before the focus loss grabs
 diff --git a/src/input/pad_remap.cpp b/src/input/pad_remap.cpp
 new file mode 100644
-index 00000000..4de90371
+index 0000000..3b0e869
 --- /dev/null
 +++ b/src/input/pad_remap.cpp
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,61 @@
 +/**
 + * @file        input/pad_remap.cpp
 + * @brief       Remapping of real controllers' buttons and triggers.
@@ -4791,7 +4787,6 @@ index 00000000..4de90371
 +std::mutex g_mutex;
 +std::array<uint8_t, kPadControlCount> g_map = {};
 +std::atomic<bool> g_active{false};
-+std::atomic<bool> g_muted{false};
 +
 +constexpr uint16_t kBits[] = {X_INPUT_GAMEPAD_A, X_INPUT_GAMEPAD_B, X_INPUT_GAMEPAD_X, X_INPUT_GAMEPAD_Y,
 +                              X_INPUT_GAMEPAD_LEFT_SHOULDER, X_INPUT_GAMEPAD_RIGHT_SHOULDER,
@@ -4809,13 +4804,7 @@ index 00000000..4de90371
 +  g_active = !identity;
 +}
 +
-+void SetPadMuted(bool muted) { g_muted.store(muted, std::memory_order_relaxed); }
-+
 +void ApplyPadRemap(X_INPUT_STATE& state) {
-+  if (g_muted.load(std::memory_order_relaxed)) {
-+    state.gamepad = {};
-+    return;
-+  }
 +  if (!g_active.load(std::memory_order_relaxed)) return;
 +  std::array<uint8_t, kPadControlCount> map;
 +  {
