@@ -660,16 +660,21 @@ class Renderer {
       // open the D-pad moves, A activates and B closes.
       case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
       case SDL_EVENT_GAMEPAD_BUTTON_UP: {
-        static bool rb = false, back = false, ls = false, rs = false;
+        static bool rb = false, back = false;
+#if GTAV_CAPTURE_GESTURES
+        static bool ls = false, rs = false;
+#endif
         const bool down = e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
         const auto button = SDL_GamepadButton(e->gbutton.button);
         // L3 + R3 (both sticks clicked, in either order): a capture bundle (RequestCapture).
+#if GTAV_CAPTURE_GESTURES
         if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK || button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
           bool& held = button == SDL_GAMEPAD_BUTTON_LEFT_STICK ? ls : rs;
           if (down && !held && (button == SDL_GAMEPAD_BUTTON_LEFT_STICK ? rs : ls)) RequestCapture();
           held = down;
           break;
         }
+#endif
         if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER || button == SDL_GAMEPAD_BUTTON_BACK) {
           bool& held = button == SDL_GAMEPAD_BUTTON_BACK ? back : rb;
           if (down && !held && (button == SDL_GAMEPAD_BUTTON_BACK ? rb : back)) menu::OnEscape();

@@ -39,6 +39,15 @@ void RequestReplay();
 // game's frame, info.txt (position, camera, sizes, settings), the replay of the frames before and
 // a frame dump of the next one.
 void RequestCapture();
+
+// Whether the gestures that call RequestCapture (L3 + R3, a four-finger tap) are active. Off on
+// Android: both fire by accident while playing and each bundle writes hundreds of MB of raw images.
+// The logs/capture_request file still works there.
+#ifdef __ANDROID__
+#define GTAV_CAPTURE_GESTURES 0
+#else
+#define GTAV_CAPTURE_GESTURES 1
+#endif
 // The player's position, heading (degrees) and input context, from the game thread (pc_controls):
 // captures and logs/track.csv.
 void SetPlayerPose(float x, float y, float z, float heading, int context);
