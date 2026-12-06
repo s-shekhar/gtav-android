@@ -4,8 +4,13 @@
 #include <array>
 #include <atomic>
 #include <deque>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <mutex>
+#include <string>
 
+#include "native/paths.h"
 #include "trainer_queue.h"
 
 namespace gtav::trainer {
@@ -40,7 +45,55 @@ constexpr VehicleEntry kVehicles[] = {
     {"Buzzard (helicopter)", "BUZZARD"},   {"Maverick (helicopter)", "MAVERICK"}, {"Lazer (jet)", "LAZER"},
 };
 
-constexpr const char* kToggleNames[] = {"God mode", "Invincible vehicle", "Never wanted", "Infinite ammo"};
+// The game's colour indices (a wrong one only paints a neighbouring shade).
+constexpr Paint kPaints[] = {
+    {"Black", 0, {0.05f, 0.05f, 0.06f}},   {"Silver", 4, {0.70f, 0.72f, 0.75f}}, {"White", 111, {0.96f, 0.96f, 0.96f}},
+    {"Red", 27, {0.80f, 0.08f, 0.08f}},    {"Orange", 38, {0.95f, 0.50f, 0.10f}}, {"Yellow", 88, {0.97f, 0.82f, 0.10f}},
+    {"Green", 53, {0.12f, 0.62f, 0.25f}},  {"Blue", 64, {0.12f, 0.30f, 0.80f}},   {"Purple", 145, {0.50f, 0.20f, 0.70f}},
+    {"Pink", 135, {0.95f, 0.35f, 0.65f}},
+};
+
+// Weather type names the game's weather command takes.
+constexpr WeatherEntry kWeathers[] = {
+    {"Sunny", "EXTRASUNNY"}, {"Clear", "CLEAR"},   {"Clouds", "CLOUDS"}, {"Overcast", "OVERCAST"},
+    {"Rain", "RAIN"},        {"Thunder", "THUNDER"}, {"Fog", "FOGGY"},   {"Smog", "SMOG"},
+};
+
+constexpr TimeOfDay kTimes[] = {
+    {"Dawn  6:00", 6}, {"Morning  9:00", 9}, {"Noon  12:00", 12}, {"Evening  18:00", 18}, {"Night  22:00", 22}, {"Midnight  0:00", 0},
+};
+
+constexpr const char* kToggleNames[] = {"God mode",    "Invincible vehicle", "Never wanted",    "Infinite ammo",
+                                        "No ragdoll",  "Bulletproof tires",  "Freeze the clock"};
+static_assert(std::size(kToggleNames) == size_t(Toggle::kCount));
+
+// Saved spots: one "x y z" line each, an empty slot is "-".
+std::mutex g_spot_mutex;
+std::array<Spot, kSpotCount> g_spots;
+bool g_spots_loaded = false;
+
+std::filesystem::path SpotFile() { return gtav::native::ExeDir() / "trainer_spots.txt"; }
+
+void LoadSpotsLocked() {
+  if (g_spots_loaded) return;
+  g_spots_loaded = true;
+  std::ifstream in(SpotFile());
+  for (Spot& spot : g_spots) {
+    std::string first;
+    if (!(in >> first)) break;
+    if (first == "-") continue;
+    spot.x = std::strtof(first.c_str(), nullptr);
+    spot.saved = bool(in >> spot.y >> spot.z);
+  }
+}
+
+void SaveSpotsLocked() {
+  std::ofstream out(SpotFile(), std::ios::trunc);
+  for (const Spot& spot : g_spots) {
+    if (spot.saved) out << spot.x << ' ' << spot.y << ' ' << spot.z << '\n';
+    else out << "-\n";
+  }
+}
 
 }  // namespace
 
@@ -50,6 +103,24 @@ const char* Name(Toggle toggle) { return kToggleNames[size_t(toggle)]; }
 
 std::span<const Place> Places() { return kPlaces; }
 std::span<const VehicleEntry> Vehicles() { return kVehicles; }
+std::span<const Paint> Paints() { return kPaints; }
+std::span<const WeatherEntry> Weathers() { return kWeathers; }
+std::span<const TimeOfDay> TimesOfDay() { return kTimes; }
+
+Spot GetSpot(int index) {
+  if (index < 0 || index >= kSpotCount) return {};
+  std::lock_guard lock(g_spot_mutex);
+  LoadSpotsLocked();
+  return g_spots[size_t(index)];
+}
+
+void SetSpot(int index, const Spot& spot) {
+  if (index < 0 || index >= kSpotCount) return;
+  std::lock_guard lock(g_spot_mutex);
+  LoadSpotsLocked();
+  g_spots[size_t(index)] = spot;
+  SaveSpotsLocked();
+}
 
 void Post(Op op, int arg) {
   std::lock_guard lock(g_mutex);

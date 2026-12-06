@@ -8,6 +8,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <set>
 #include <string>
 #include <string_view>
@@ -41,19 +42,28 @@ constexpr uint32_t kModelNoLongerNeeded = 0x82CF0AE0;  // SET_MODEL_AS_NO_LONGER
 constexpr uint32_t kCreateVehicle = 0x82D5CBC8;        // CREATE_VEHICLE(model, x, y, z, heading, 1, 1)
 constexpr uint32_t kVehicleOnGround = 0x82D4E168;      // SET_VEHICLE_ON_GROUND_PROPERLY(vehicle)
 constexpr uint32_t kGetEntityModel = 0x82CB2690;       // GET_ENTITY_MODEL(entity)
+constexpr uint32_t kSetPedCanRagdoll = 0x82D0F398;     // SET_PED_CAN_RAGDOLL(ped, on)
+constexpr uint32_t kSetClockTime = 0x82C77D10;         // SET_CLOCK_TIME(hour, minute, second)
+constexpr uint32_t kPauseClock = 0x82C77D60;           // PAUSE_CLOCK(on)
+constexpr uint32_t kSetWeatherPersist = 0x82C871C0;    // SET_WEATHER_TYPE_NOW_PERSIST(name)
 
-// The three playable characters' models and the stat that holds each one's cash (the hash of its name:
-// SP0 Michael, SP1 Franklin, SP2 Trevor).
+// The three playable characters' models, the prefix of their stats (SP0 Michael, SP1 Franklin, SP2 Trevor)
+// and the stat that holds each one's cash (the hash of its name).
 struct Character {
   uint32_t model;
   const char* name;
+  const char* stat_prefix;
   uint32_t cash_stat;
 };
 constexpr Character kCharacters[] = {
-    {Joaat("player_zero"), "Michael", Joaat("SP0_TOTAL_CASH")},
-    {Joaat("player_one"), "Franklin", Joaat("SP1_TOTAL_CASH")},
-    {Joaat("player_two"), "Trevor", Joaat("SP2_TOTAL_CASH")},
+    {Joaat("player_zero"), "Michael", "SP0_", Joaat("SP0_TOTAL_CASH")},
+    {Joaat("player_one"), "Franklin", "SP1_", Joaat("SP1_TOTAL_CASH")},
+    {Joaat("player_two"), "Trevor", "SP2_", Joaat("SP2_TOTAL_CASH")},
 };
+
+// The skills "Max skills" sets to 100 % (stat names after the character's prefix).
+constexpr const char* kSkillStats[] = {"STAMINA",          "STRENGTH",        "LUNG_CAPACITY", "SHOOTING_ABILITY",
+                                       "WHEELIE_ABILITY",  "FLYING_ABILITY",  "STEALTH_ABILITY", "DRIVING_ABILITY"};
 constexpr int64_t kMaxCash = 2147483647;  // a signed 32-bit stat
 
 constexpr uint32_t kMaxHealth = 200;
@@ -244,13 +254,19 @@ std::string Dollars(int64_t amount) {
   return "$" + out;
 }
 
+// The character being played; null (after saying so) when it is none of the three.
+const Character* CurrentCharacter(const Env& e) {
+  const uint32_t model = e.Call(kGetEntityModel, {e.ped});
+  for (const Character& c : kCharacters)
+    if (c.model == model) return &c;
+  Say("This works while playing Michael, Franklin or Trevor");
+  return nullptr;
+}
+
 // Adds to the cash stat of the character being played (read, add, write back).
 void AddMoney(const Env& e, int dollars) {
-  const uint32_t model = e.Call(kGetEntityModel, {e.ped});
-  const Character* who = nullptr;
-  for (const Character& c : kCharacters)
-    if (c.model == model) who = &c;
-  if (!who) return Say("Money works while playing Michael, Franklin or Trevor");
+  const Character* who = CurrentCharacter(e);
+  if (!who) return;
   const uint32_t out = ScratchWord(e.ctx);
   Store32(e.base, out, 0);
   uint32_t read = 0;
@@ -259,6 +275,73 @@ void AddMoney(const Env& e, int dollars) {
   const int64_t total = std::clamp<int64_t>(int64_t(int32_t(Load32(e.base, out))) + dollars, 0, kMaxCash);
   if (!e.Native("stat_set_int", {who->cash_stat, uint32_t(total), 1})) return Say("Could not change the cash");
   Say(std::string(who->name) + " now has " + Dollars(total));
+}
+
+// Every skill stat of the character being played to 100 %. Says how many of them the game accepted.
+void MaxSkills(const Env& e) {
+  const Character* who = CurrentCharacter(e);
+  if (!who) return;
+  int accepted = 0;
+  for (const char* skill : kSkillStats) {
+    uint32_t result = 0;
+    if (e.Native("stat_set_int", {Joaat(std::string(who->stat_prefix) + skill), 100, 1}, &result) && (result & 0xFF)) ++accepted;
+  }
+  Say(std::string(who->name) + ": " + std::to_string(accepted) + " of " + std::to_string(std::size(kSkillStats)) +
+      " skills at 100%");
+}
+
+void CleanVehicle(const Env& e) {
+  const uint32_t vehicle = e.Vehicle();
+  if (!vehicle) return Say("Not in a vehicle");
+  e.Native("set_vehicle_dirt_level", {vehicle, F(0.0f)});
+  Say("Vehicle washed");
+}
+
+// A kick forward: 12 m/s (about 43 km/h) more than the vehicle has, to at most 80 m/s.
+void BoostVehicle(const Env& e) {
+  const uint32_t vehicle = e.Vehicle();
+  if (!vehicle) return Say("Not in a vehicle");
+  uint32_t speed_bits = 0;
+  e.Native("get_entity_speed", {vehicle}, &speed_bits);
+  e.Native("set_vehicle_forward_speed", {vehicle, F(std::min(ToFloat(speed_bits) + 12.0f, 80.0f))});
+}
+
+void PaintVehicle(const Env& e, int index) {
+  const auto paints = Paints();
+  if (index < 0 || size_t(index) >= paints.size()) return;
+  const uint32_t vehicle = e.Vehicle();
+  if (!vehicle) return Say("Not in a vehicle");
+  const uint32_t color = uint32_t(paints[size_t(index)].color);
+  e.Native("set_vehicle_colours", {vehicle, color, color});
+  Say(std::string("Painted ") + paints[size_t(index)].name);
+}
+
+void SetTime(const Env& e, int index) {
+  const auto times = TimesOfDay();
+  if (index < 0 || size_t(index) >= times.size()) return;
+  e.Call(kSetClockTime, {uint32_t(times[size_t(index)].hour), 0, 0});
+  Say(std::string("Time: ") + times[size_t(index)].label);
+}
+
+void SetWeather(const Env& e, int index) {
+  const auto weathers = Weathers();
+  if (index < 0 || size_t(index) >= weathers.size()) return;
+  e.Call(kSetWeatherPersist, {ScratchString(e.ctx, e.base, weathers[size_t(index)].type)});
+  Say(std::string("Weather: ") + weathers[size_t(index)].label);
+}
+
+void SaveSpot(const Env& e, int index) {
+  float at[3];
+  e.Position(e.ped, at);
+  SetSpot(index, {true, at[0], at[1], at[2]});
+  Say("Saved spot " + std::to_string(index + 1));
+}
+
+void GoToSpot(const Env& e, int index) {
+  const Spot spot = GetSpot(index);
+  if (!spot.saved) return Say("Spot " + std::to_string(index + 1) + " is empty");
+  TeleportTo(e, spot.x, spot.y, spot.z + 1.0f, milliseconds(2500));
+  Say("Teleported to spot " + std::to_string(index + 1));
 }
 
 void Run(const Env& e, const Request& request) {
@@ -276,6 +359,17 @@ void Run(const Env& e, const Request& request) {
       return Say(request.arg ? "Wanted level " + std::to_string(request.arg) : "Wanted level cleared");
     }
     case Op::kAddMoney: return AddMoney(e, request.arg);
+    case Op::kMaxSkills: return MaxSkills(e);
+    case Op::kSaveSpot: return SaveSpot(e, request.arg);
+    case Op::kTeleportSpot: return GoToSpot(e, request.arg);
+    case Op::kCleanVehicle: return CleanVehicle(e);
+    case Op::kBoostVehicle: return BoostVehicle(e);
+    case Op::kPaintVehicle: return PaintVehicle(e, request.arg);
+    case Op::kSetTime: return SetTime(e, request.arg);
+    case Op::kSetWeather: return SetWeather(e, request.arg);
+    case Op::kAutoWeather:
+      e.Native("clear_weather_type_persist", {});
+      return Say("Weather: automatic");
     case Op::kTeleportPlace: {
       const auto places = Places();
       if (request.arg < 0 || size_t(request.arg) >= places.size()) return;
@@ -295,10 +389,24 @@ void Run(const Env& e, const Request& request) {
 
 // The toggles, applied twice a second while on and once more when switched off.
 struct Applied {
-  bool god = false, ammo = false;
-  uint32_t vehicle = 0;  // the vehicle made invincible, to undo it
+  bool god = false, ammo = false, ragdoll = false, clock = false;
+  uint32_t god_vehicle = 0, tire_vehicle = 0;  // the vehicles each per-vehicle switch was applied to, to undo it
   Clock::time_point next{};
 } applied;
+
+// A per-vehicle setting: applied to the vehicle the player is in while `on`, undone on the vehicle it was applied
+// to when switched off or when the player moves to another.
+template <class Apply>
+void KeepOnVehicle(bool on, uint32_t vehicle, uint32_t& applied_to, Apply apply) {
+  if (applied_to && (!on || applied_to != vehicle)) {
+    apply(applied_to, false);
+    applied_to = 0;
+  }
+  if (on && vehicle) {
+    apply(vehicle, true);
+    applied_to = vehicle;
+  }
+}
 
 void ApplyToggles(const Env& e) {
   if (e.now < applied.next) return;
@@ -308,16 +416,19 @@ void ApplyToggles(const Env& e) {
   if (god || applied.god) e.Call(kSetEntityInvincible, {e.ped, god});
   applied.god = god;
 
-  const bool vehicle_god = Get(Toggle::kVehicleGod);
+  const bool no_ragdoll = Get(Toggle::kNoRagdoll);
+  if (no_ragdoll || applied.ragdoll) e.Call(kSetPedCanRagdoll, {e.ped, !no_ragdoll});
+  applied.ragdoll = no_ragdoll;
+
+  const bool frozen_clock = Get(Toggle::kFreezeClock);
+  if (frozen_clock || applied.clock) e.Call(kPauseClock, {frozen_clock});
+  applied.clock = frozen_clock;
+
   const uint32_t vehicle = e.Vehicle();
-  if (applied.vehicle && (!vehicle_god || applied.vehicle != vehicle)) {
-    e.Call(kSetEntityInvincible, {applied.vehicle, 0});
-    applied.vehicle = 0;
-  }
-  if (vehicle_god && vehicle) {
-    e.Call(kSetEntityInvincible, {vehicle, 1});
-    applied.vehicle = vehicle;
-  }
+  KeepOnVehicle(Get(Toggle::kVehicleGod), vehicle, applied.god_vehicle,
+                [&](uint32_t v, bool on) { e.Call(kSetEntityInvincible, {v, on}); });
+  KeepOnVehicle(Get(Toggle::kTireProof), vehicle, applied.tire_vehicle,
+                [&](uint32_t v, bool on) { e.Native("set_vehicle_tyres_can_burst", {v, !on}); });
 
   if (Get(Toggle::kNeverWanted)) {
     const uint32_t player = e.Player();
