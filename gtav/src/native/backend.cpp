@@ -301,10 +301,13 @@ REXCVAR_DEFINE_BOOL(gtav_native_point_float32, GTAV_POINT_FLOAT32_DEFAULT, "GTAV
                     "without linear filtering for R32F / D32)");
 // Android: 0.75 (GPU -4..9 ms a frame on the throttled S23 FE; the SPIR-V there carries the constant).
 // iPhone: 0.75 too (13 mini: the 4-target G-buffer pass 9.9 -> 2.2 ms; owner: smoother, looks fine).
-#if (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+#if (defined(__APPLE__) && TARGET_OS_IPHONE)
 // iPhone 17 (A19): the Xbox's own 1280x720 by default; the menu's Anti-aliasing goes 0.75-1.5.
-// Android: the same (Snapdragon 8 Elite class phones; the S23 FE needed 0.75: --gtav_native_render_scale).
 #define GTAV_RENDER_SCALE_DEFAULT 1.0
+#elif defined(__ANDROID__)
+// Android: 13/16 (a multiple of 1/16, see Init): between the S23 FE's 0.75 and the Xbox's 1.0, for a phone that
+// stays cool (--gtav_native_render_scale).
+#define GTAV_RENDER_SCALE_DEFAULT 0.8125
 #elif GTAV_MOBILE
 #define GTAV_RENDER_SCALE_DEFAULT 0.75
 #else
@@ -5094,6 +5097,11 @@ struct Backend::Impl {
       REXLOG_INFO("[native] render scale from the screen ({} pixels high): {:.4f}", h, rs);
     } else {
       rs = float(std::clamp(REXCVAR_GET(gtav_native_render_scale), 0.5, 3.0));
+      // In sixteenths: the game's 16x16 lighting tiles and the tiling split at row 384 must land on
+      // whole pixels (a dark line crossed the screen otherwise). 0.85 becomes 0.875.
+      const float snapped = std::round(rs * 16.0f) / 16.0f;
+      if (snapped != rs) REXLOG_INFO("[native] render scale {:.4f} snapped to {:.4f} (sixteenths)", rs, snapped);
+      rs = snapped;
     }
     g_pixel_scale_inv = 1.0f / rs;
     if (rs != 1.0f) REXLOG_INFO("[native] render scale {:.3f} (full-width targets)", rs);
