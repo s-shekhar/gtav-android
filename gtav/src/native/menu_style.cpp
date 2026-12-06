@@ -108,7 +108,8 @@ bool ToggleRow(const char* label, bool* value) {
   const ImVec2 at = ImGui::GetCursorScreenPos();
 
   ImGui::PushID(label);
-  const bool pressed = ImGui::InvisibleButton("##toggle", ImVec2(width, height));
+  // EnableNav: an InvisibleButton is skipped by the D-pad and the keyboard unless it asks for them.
+  const bool pressed = ImGui::InvisibleButton("##toggle", ImVec2(width, height), ImGuiButtonFlags_EnableNav);
   ImGui::PopID();
   if (pressed) *value = !*value;
   const bool hovered = ImGui::IsItemHovered();
