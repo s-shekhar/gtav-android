@@ -660,7 +660,7 @@ class Renderer {
       // open the D-pad moves, A activates and B closes.
       case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
       case SDL_EVENT_GAMEPAD_BUTTON_UP: {
-        static bool rb = false, back = false;
+        static bool rb = false, back = false, lb = false;
 #if GTAV_CAPTURE_GESTURES
         static bool ls = false, rs = false;
 #endif
@@ -675,10 +675,17 @@ class Renderer {
           break;
         }
 #endif
-        if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER || button == SDL_GAMEPAD_BUTTON_BACK) {
-          bool& held = button == SDL_GAMEPAD_BUTTON_BACK ? back : rb;
-          if (down && !held && (button == SDL_GAMEPAD_BUTTON_BACK ? rb : back)) menu::OnEscape();
+        // RB + Back (either order): the settings. LB + Back: the trainer page of the same menu.
+        if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER || button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ||
+            button == SDL_GAMEPAD_BUTTON_BACK) {
+          bool& held = button == SDL_GAMEPAD_BUTTON_BACK ? back : button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER ? rb : lb;
+          const bool was_held = held;
           held = down;
+          if (down && !was_held) {
+            const bool back_pressed = button == SDL_GAMEPAD_BUTTON_BACK;
+            if (back_pressed ? rb : (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER && back)) menu::OnEscape();
+            else if (back_pressed ? lb : (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER && back)) menu::OnTrainerToggle();
+          }
           break;
         }
         if (!menu::IsOpen()) break;

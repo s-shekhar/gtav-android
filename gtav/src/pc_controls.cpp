@@ -29,6 +29,8 @@
 #include <rex/system/xmemory.h>
 
 #include "native/safe_read.h"
+#include "script_call.h"
+#include "trainer.h"
 #include "native/touch_controls.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -109,6 +111,7 @@ REXCVAR_DEFINE_BOOL(gtav_debug_commands, false, "GTAV",
                     "('kill' = SET_ENTITY_HEALTH(player, 0)) and deleted");
 
 namespace {
+using namespace gtav::script;
 bool g_drivelog = false;  // "drivelog" debug command
 // "look <dx> <dy>": that much mouse look, spread over the next 30 checks (~1 s), for camera
 // angles in scripted runs (a hidden window gets no mouse).
@@ -134,72 +137,6 @@ constexpr float kDriveX = -1336.0f, kDriveY = -3044.0f, kDriveZ = 13.9f, kDriveH
 
 using rex::input::mnk::InputContext;
 
-constexpr uint32_t Joaat(std::string_view s) {
-  uint32_t h = 0;
-  for (char c : s) {
-    h += uint8_t(c >= 'A' && c <= 'Z' ? c + 32 : c);
-    h += h << 10;
-    h ^= h >> 6;
-  }
-  h += h << 3;
-  h ^= h >> 11;
-  h += h << 15;
-  return h;
-}
-
-uint32_t Load32(uint8_t* base, uint32_t a) {
-  const uint8_t* p = base + a;
-  return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
-}
-void Store32(uint8_t* base, uint32_t a, uint32_t v) {
-  uint8_t* p = base + a;
-  p[0] = uint8_t(v >> 24), p[1] = uint8_t(v >> 16), p[2] = uint8_t(v >> 8), p[3] = uint8_t(v);
-}
-
-// Calls a script command handler as the script VM does: r3 = {result*, argc, args*}, 4-byte
-// arguments. Scratch space below the stack pointer, with the stack pointer moved past it.
-using Handler = void (*)(PPCContext&, uint8_t*);
-uint32_t Call(PPCContext& ctx, uint8_t* base, Handler fn, std::initializer_list<uint32_t> args) {
-  const PPCContext saved = ctx;
-  const uint32_t sp = (ctx.r1.u32 - 512) & ~15u;
-  const uint32_t call = sp + 256, argv = sp + 288, result = sp + 352;
-  Store32(base, call + 0, result);
-  Store32(base, call + 4, uint32_t(args.size()));
-  Store32(base, call + 8, argv);
-  uint32_t i = 0;
-  for (uint32_t a : args) Store32(base, argv + 4 * i++, a);
-  Store32(base, result, 0);
-  ctx.r1.u32 = sp;
-  ctx.r3.u64 = call;
-  fn(ctx, base);
-  const uint32_t r = Load32(base, result);
-  ctx = saved;
-  return r;
-}
-
-// As Call, for commands that return a vector: its three floats (raw bits) into out.
-void CallVector(PPCContext& ctx, uint8_t* base, Handler fn, std::initializer_list<uint32_t> args, uint32_t out[3]) {
-  const PPCContext saved = ctx;
-  const uint32_t sp = (ctx.r1.u32 - 512) & ~15u;
-  const uint32_t call = sp + 256, argv = sp + 288, result = sp + 352;
-  Store32(base, call + 0, result);
-  Store32(base, call + 4, uint32_t(args.size()));
-  Store32(base, call + 8, argv);
-  uint32_t i = 0;
-  for (uint32_t a : args) Store32(base, argv + 4 * i++, a);
-  ctx.r1.u32 = sp;
-  ctx.r3.u64 = call;
-  fn(ctx, base);
-  for (int k = 0; k < 3; ++k) out[k] = Load32(base, result + 4 * k);
-  ctx = saved;
-}
-
-// A handler gtav_game doesn't export, by guest address: from the recompiled code's function
-// table (after the image, 8 bytes per 4-byte instruction, as REX_LOOKUP_FUNC in gtav_pch.h).
-Handler At(uint8_t* base, uint32_t address) {
-  constexpr uint64_t kTable = 0x82000000ull + 0x1F50000ull, kCodeBase = 0x82210000ull;
-  return *reinterpret_cast<Handler*>(base + kTable + (address - kCodeBase) * 2);
-}
 constexpr uint32_t kSetEntityVelocity = 0x82C9C2A0;    // SET_ENTITY_VELOCITY(entity, x, y, z)
 constexpr uint32_t kSetEntityHasGravity = 0x82C9C2B0;  // SET_ENTITY_HAS_GRAVITY(entity, on)
 constexpr uint32_t kSetEntityInvincible = 0x82C9C088;  // SET_ENTITY_INVINCIBLE(entity, on)
@@ -211,42 +148,6 @@ constexpr uint32_t kPauseClock = 0x82C77D60;           // PAUSE_CLOCK(on)
 constexpr uint32_t kSetWeatherTypeNowPersist = 0x82C871C0;
 constexpr uint32_t kSetVehicleLights = 0x82D4F0F8;   // SET_VEHICLE_LIGHTS(vehicle, 0 normal 1 off 2 on)
 constexpr uint32_t kTaskLeaveVehicle = 0x82D3CBB0;   // TASK_LEAVE_VEHICLE(ped, vehicle, flags)
-
-// A script command by name, from the native table: nodes of [next][7 handlers][count][7 hashes],
-// old-gen hash = joaat of the lower-case name. 0 when not found. Searched once per name.
-uint32_t NativeByName(uint8_t* base, std::string_view name) {
-  static std::unordered_map<uint32_t, uint32_t> cache;
-  const uint32_t want = Joaat(name);
-  if (const auto it = cache.find(want); it != cache.end()) return it->second;
-  uint32_t found = 0;
-  std::vector<uint8_t> chunk(1u << 20);
-  for (uint64_t a = 0x40000000; a < 0x100000000ull && !found; a += chunk.size()) {
-    if (a >= 0x80000000ull && a < 0x82000000ull) continue;
-    if (!gtav::native::SafeReadMemory(chunk.data(), base + a, chunk.size())) continue;
-    for (size_t o = 0; o + 4 <= chunk.size() && !found; o += 4) {
-      const uint32_t v = uint32_t(chunk[o]) << 24 | uint32_t(chunk[o + 1]) << 16 | uint32_t(chunk[o + 2]) << 8 | chunk[o + 3];
-      if (v != want) continue;
-      const uint32_t at = uint32_t(a + o);
-      for (uint32_t i = 0; i < 7 && !found; i++) {
-        const uint32_t node = at - 0x24 - 4 * i, count = Load32(base, node + 0x20);
-        const uint32_t handler = Load32(base, node + 4 + 4 * i);
-        if (i < count && count <= 7 && handler >= 0x82210000 && handler < 0x83F50000) found = handler;
-      }
-    }
-  }
-  cache[want] = found;
-  return found;
-}
-
-// A script name for the next Call: written into the same scratch area, past Call's own use.
-uint32_t ScratchString(PPCContext& ctx, uint8_t* base, const std::string& text) {
-  const uint32_t sp = (ctx.r1.u32 - 512) & ~15u;
-  const uint32_t at = sp + 400;
-  const size_t n = std::min<size_t>(text.size(), 100);
-  std::memcpy(base + at, text.data(), n);
-  base[at + n] = 0;
-  return at;
-}
 
 std::string g_pending_stream;  // debug command "stream <name>": LOAD_STREAM until it loads, play 3 s
 std::string g_chain_next;  // "streamchain A B": play A to its end (no STOP_STREAM), then LOAD_STREAM B as family3 does
@@ -407,6 +308,7 @@ REX_HOOK_RAW(sub_82CE9CA8) {
       gtav::native::SetPlayerPose(std::bit_cast<float>(xyz[0]), std::bit_cast<float>(xyz[1]),
                                   std::bit_cast<float>(xyz[2]), heading, int(context));
     }
+    gtav::trainer::Tick(ctx, base, ped);  // the trainer page's requests and switches
     if (REXCVAR_GET(gtav_debug_commands)) {
       static auto next = now;
       if (now >= next) {

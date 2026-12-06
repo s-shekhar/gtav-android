@@ -1,0 +1,64 @@
+#include "trainer_menu.h"
+
+#include <imgui.h>
+
+#include <cfloat>
+#include <string>
+
+#include "../trainer.h"
+
+namespace gtav::native::trainer_menu {
+namespace {
+
+namespace tr = gtav::trainer;
+
+const ImVec2 kFullWidth(-FLT_MIN, 0.0f);  // a button as wide as its column: the whole row is the target
+
+void Toggle(tr::Toggle toggle) {
+  bool on = tr::Get(toggle);
+  if (ImGui::Checkbox(tr::Name(toggle), &on)) tr::Set(toggle, on);
+}
+
+void Button(const char* label, tr::Op op, int arg = 0) {
+  if (ImGui::Button(label, kFullWidth)) tr::Post(op, arg);
+}
+
+}  // namespace
+
+void DrawContents() {
+  ImGui::TextDisabled("Single player only. Back up your save first.");
+
+  if (ImGui::CollapsingHeader("Player", ImGuiTreeNodeFlags_DefaultOpen)) {
+    Toggle(tr::Toggle::kGodMode);
+    Toggle(tr::Toggle::kInfiniteAmmo);
+    Button("Restore health", tr::Op::kHeal);
+    Button("Restore armor", tr::Op::kArmor);
+    Button("Give weapons and ammo", tr::Op::kGiveWeapons);
+  }
+
+  if (ImGui::CollapsingHeader("Wanted level")) {
+    Toggle(tr::Toggle::kNeverWanted);
+    for (int level = 0; level <= 5; ++level) {
+      if (level) ImGui::SameLine();
+      const std::string label = level ? std::to_string(level) + "##wanted" : "Clear##wanted";
+      if (ImGui::Button(label.c_str())) tr::Post(tr::Op::kSetWanted, level);
+    }
+  }
+
+  if (ImGui::CollapsingHeader("Teleport")) {
+    Button("To the map waypoint", tr::Op::kTeleportWaypoint);
+    int index = 0;
+    for (const tr::Place& place : tr::Places()) Button(place.name, tr::Op::kTeleportPlace, index++);
+  }
+
+  if (ImGui::CollapsingHeader("Vehicles")) {
+    Toggle(tr::Toggle::kVehicleGod);
+    Button("Get into the nearest vehicle", tr::Op::kEnterNearestVehicle);
+    Button("Repair my vehicle", tr::Op::kRepairVehicle);
+    ImGui::TextDisabled("Spawn one ahead of you and get in:");
+    int index = 0;
+    for (const tr::VehicleEntry& vehicle : tr::Vehicles()) Button(vehicle.name, tr::Op::kSpawnVehicle, index++);
+  }
+}
+
+}  // namespace gtav::native::trainer_menu

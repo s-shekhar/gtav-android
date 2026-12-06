@@ -1,0 +1,52 @@
+// gtav - trainer: cheats for the single-player game, driven from the trainer page of the settings menu.
+//
+// Two sides that never touch each other's data: the menu (render thread) posts requests and flips
+// toggles here; the game's script thread (the hook in pc_controls.cpp) calls Tick(), which carries
+// them out with the game's own script commands. trainer.cpp holds the state and the lists,
+// trainer_actions.cpp the script side, native/trainer_menu.cpp the page.
+#pragma once
+
+#include <cstdint>
+#include <span>
+
+struct PPCContext;
+
+namespace gtav::trainer {
+
+// Things the player can switch on; each is re-applied while on (a respawn or a character switch
+// gives the game a new ped) and undone when switched off. Never saved: every launch starts off.
+enum class Toggle : uint8_t { kGodMode, kVehicleGod, kNeverWanted, kInfiniteAmmo, kCount };
+bool Get(Toggle toggle);
+void Set(Toggle toggle, bool on);
+const char* Name(Toggle toggle);
+
+// One-shot requests; `arg` indexes Places() / Vehicles(), or is the wanted level.
+enum class Op : uint8_t {
+  kHeal,
+  kArmor,
+  kSetWanted,
+  kTeleportPlace,
+  kTeleportWaypoint,
+  kRepairVehicle,
+  kEnterNearestVehicle,
+  kSpawnVehicle,
+  kGiveWeapons,
+};
+void Post(Op op, int arg = 0);  // any thread
+
+struct Place {
+  const char* name;
+  float x, y, z;  // a little above the ground
+};
+struct VehicleEntry {
+  const char* name;
+  const char* model;  // the game's model name (hashed with joaat)
+};
+std::span<const Place> Places();
+std::span<const VehicleEntry> Vehicles();
+
+// Script thread, from the hook in pc_controls.cpp (about every 30 ms): runs the posted requests
+// and keeps the toggles applied. `ped` is the player ped.
+void Tick(PPCContext& ctx, uint8_t* base, uint32_t ped);
+
+}  // namespace gtav::trainer

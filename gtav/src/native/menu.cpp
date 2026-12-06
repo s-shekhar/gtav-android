@@ -5,6 +5,7 @@
 #endif
 #include "touch_controls.h"
 #include "controls.h"
+#include "trainer_menu.h"
 #include "../bug_report.h"
 #include "shader_compiler.h"
 
@@ -12,6 +13,7 @@
 
 #include <imgui.h>
 #include <rex/cvar.h>
+#include <rex/input/pad_remap.h>
 #include <rex/logging.h>
 
 #include <algorithm>
@@ -45,6 +47,13 @@ struct Input {
 std::mutex g_input_mutex;
 std::vector<Input> g_input;
 std::atomic<bool> g_open{false};
+std::atomic<bool> g_trainer_page{false};  // the open menu shows the trainer, not the settings
+// While the menu is open the game does not see the pad: the D-pad and A that move through the menu
+// would also open the phone and sprint. (The menu itself reads the pad's events, not its state.)
+void SetOpen(bool open) {
+  g_open = open;
+  rex::input::SetPadMuted(open);
+}
 bool g_controls_open = false;
 std::mutex g_notice_mutex;
 std::string g_notice;
@@ -234,27 +243,40 @@ void Build(uint32_t fps, double frame_ms) {
   ImGui::SetNextWindowSize(ImVec2(std::min(display.x * 0.94f, 800.0f * g_scale), 0.0f), ImGuiCond_Always);
   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                                  ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings;
-  if (!ImGui::Begin("Settings", &open, flags)) {
+  const bool trainer_page = g_trainer_page.load();
+  if (!ImGui::Begin(trainer_page ? "Trainer" : "Settings", &open, flags)) {
     ImGui::End();
     return;
   }
   {
     const float close_w = 110.0f * g_scale;
     ImGui::AlignTextToFramePadding();
-    ImGui::Text("Settings      %u fps  (%.1f ms per frame)", fps, frame_ms);
+    ImGui::Text("%s      %u fps  (%.1f ms per frame)", trainer_page ? "Trainer" : "Settings", fps, frame_ms);
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - close_w);  // left of the scroll bar, if any
     if (ImGui::Button("Close", ImVec2(close_w, 0.0f))) open = false;
   }
 #else
   ImGui::SetNextWindowPos(ImVec2(40.0f * g_scale, 40.0f * g_scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSize(ImVec2(520.0f * g_scale, 0.0f), ImGuiCond_FirstUseEver);
-  if (!ImGui::Begin("Settings (F1 / Esc / B to close)", &open, ImGuiWindowFlags_NoCollapse)) {
+  const bool trainer_page = g_trainer_page.load();
+  if (!ImGui::Begin(trainer_page ? "Trainer (LB + Back / B to close)" : "Settings (F1 / Esc / B to close)", &open,
+                    ImGuiWindowFlags_NoCollapse)) {
     ImGui::End();
     return;
   }
   ImGui::Text("%u fps  (%.1f ms per frame)", fps, frame_ms);
 #endif
   ImGui::Separator();
+
+  if (trainer_page) {
+    if (ImGui::Button("Back to settings")) g_trainer_page = false;
+    trainer_menu::DrawContents();
+    ImGui::TextDisabled("Controller: LB + Back opens and closes this page; D-pad + A to select, B to close.");
+    ImGui::End();
+    if (!open) SetOpen(false);
+    return;
+  }
+  if (ImGui::Button("Trainer")) g_trainer_page = true;
 
   bool changed = false;
   auto check = [&](const char* label, const char* name, const char* help) {
@@ -636,14 +658,26 @@ void Build(uint32_t fps, double frame_ms) {
 #if !GTAV_MENU_PHONE
   if (g_controls_open) controls::DrawWindow(&g_controls_open, g_scale);
 #endif
-  if (!open) g_open = false;
+  if (!open) SetOpen(false);
 }
 
 }  // namespace
 
 void OnEscape() {
-  bool was_open = g_open.exchange(!g_open.load());
+  const bool was_open = g_open.load();
+  g_trainer_page = false;  // RB + Back, F1, Esc and the touch Menu button open the settings
+  SetOpen(!was_open);
   if (!was_open) {
+    std::lock_guard lock(g_input_mutex);
+    g_input.clear();
+  }
+}
+void OnTrainerToggle() {
+  const bool was_open = g_open.load();
+  if (was_open && g_trainer_page) return SetOpen(false);
+  g_trainer_page = true;
+  if (!was_open) {
+    SetOpen(true);
     std::lock_guard lock(g_input_mutex);
     g_input.clear();
   }

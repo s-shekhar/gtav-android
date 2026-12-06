@@ -12,6 +12,8 @@ namespace gtav::native::menu {
 
 // Window thread. Coordinates are window pixels; buttons 0 left, 1 right, 2 middle.
 void OnEscape();
+// LB + Back: opens the menu on the trainer page, or closes it when that page is showing.
+void OnTrainerToggle();
 bool IsOpen();
 void OnMouseMove(float x, float y);
 void OnMouseButton(int button, bool down);
