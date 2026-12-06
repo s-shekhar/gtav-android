@@ -53,7 +53,17 @@ if [ "${RELEASE:-0}" = 1 ]; then
   "$ROOT/tools/android/make_kit.sh" "$OUT/assets/kit.zip"
   ASSETS=(-A "$OUT/assets")
 fi
-"$BT/aapt2" link -o base.apk --manifest "$MANIFEST" -I "$JAR" "${ASSETS[@]}" \
+# Launcher icon: tools/android/app/res/mipmap-*/ic_launcher.png (any density, xxxhdpi 192x192 is the
+# one that matters). No ic_launcher.png, no icon.
+RESOURCES=()
+if compgen -G "$APP/res/mipmap-*/ic_launcher.png" >/dev/null; then
+  rm -f res.zip
+  "$BT/aapt2" compile --dir "$APP/res" -o res.zip
+  RESOURCES=(res.zip)
+  sed 's|<application|<application android:icon="@mipmap/ic_launcher"|' "$MANIFEST" > "$OUT/AndroidManifest.icon.xml"
+  MANIFEST=$OUT/AndroidManifest.icon.xml
+fi
+"$BT/aapt2" link -o base.apk --manifest "$MANIFEST" -I "$JAR" "${ASSETS[@]}" "${RESOURCES[@]}" \
   --min-sdk-version 30 --target-sdk-version 34
 
 cp "${LIBS[@]}" "$SDK_LIB/librexruntime.so" "$SDK_LIB/librexgpu-xenos.so" \
@@ -78,7 +88,7 @@ if [ ! -f "$KEY" ]; then
 fi
 "$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android \
   --out $NAME.apk aligned.apk
-rm -f unaligned.apk aligned.apk base.apk
+rm -f unaligned.apk aligned.apk base.apk res.zip
 ls -la $NAME.apk
 if [ "$1" = install ]; then
   adb install -r $NAME.apk
