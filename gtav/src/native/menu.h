@@ -8,11 +8,21 @@
 
 struct ImDrawData;
 
+// The controller chords that open the settings and the trainer page, as the menu names them (renderer.cpp
+// reads the pad to match: Android uses the stick clicks, the rest the Back button).
+#ifdef __ANDROID__
+#define GTAV_SETTINGS_COMBO "LB + L3"
+#define GTAV_TRAINER_COMBO "RB + R3"
+#else
+#define GTAV_SETTINGS_COMBO "RB + Back"
+#define GTAV_TRAINER_COMBO "LB + Back"
+#endif
+
 namespace gtav::native::menu {
 
 // Window thread. Coordinates are window pixels; buttons 0 left, 1 right, 2 middle.
 void OnEscape();
-// LB + Back: opens the menu on the trainer page, or closes it when that page is showing.
+// GTAV_TRAINER_COMBO: opens the menu on the trainer page, or closes it when that page is showing.
 void OnTrainerToggle();
 bool IsOpen();
 void OnMouseMove(float x, float y);

@@ -656,38 +656,42 @@ class Renderer {
 
   static void MenuInput(const SDL_Event* e) {
     switch (e->type) {
-      // Controller: RB + Back (View) opens or closes the menu (in either order); while it is
-      // open the D-pad moves, A activates and B closes.
+      // Controller: the settings and trainer chords (menu.h: GTAV_SETTINGS_COMBO / GTAV_TRAINER_COMBO) open or
+      // close the menu, their two buttons in either order; while it is open the D-pad moves, A activates and
+      // B closes.
       case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
       case SDL_EVENT_GAMEPAD_BUTTON_UP: {
-        static bool rb = false, back = false, lb = false;
-#if GTAV_CAPTURE_GESTURES
-        static bool ls = false, rs = false;
+        // Android: LB + L3 for the settings, RB + R3 for the trainer (a stick click is within a thumb's reach of
+        // its shoulder). Elsewhere: RB + Back (View) for the settings, LB + Back for the trainer.
+#ifdef __ANDROID__
+        constexpr SDL_GamepadButton kSettingsShoulder = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, kSettingsKey = SDL_GAMEPAD_BUTTON_LEFT_STICK;
+        constexpr SDL_GamepadButton kTrainerShoulder = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, kTrainerKey = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+#else
+        constexpr SDL_GamepadButton kSettingsShoulder = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, kSettingsKey = SDL_GAMEPAD_BUTTON_BACK;
+        constexpr SDL_GamepadButton kTrainerShoulder = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, kTrainerKey = SDL_GAMEPAD_BUTTON_BACK;
 #endif
+        static bool held[SDL_GAMEPAD_BUTTON_COUNT] = {};
         const bool down = e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
         const auto button = SDL_GamepadButton(e->gbutton.button);
-        // L3 + R3 (both sticks clicked, in either order): a capture bundle (RequestCapture).
+        if (button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT) break;
+        const bool was_held = held[button];
+        held[button] = down;
+        if (down && !was_held) {
+          const auto chord = [&](SDL_GamepadButton a, SDL_GamepadButton b) {
+            return (button == a && held[b]) || (button == b && held[a]);
+          };
 #if GTAV_CAPTURE_GESTURES
-        if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK || button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
-          bool& held = button == SDL_GAMEPAD_BUTTON_LEFT_STICK ? ls : rs;
-          if (down && !held && (button == SDL_GAMEPAD_BUTTON_LEFT_STICK ? rs : ls)) RequestCapture();
-          held = down;
-          break;
-        }
+          // L3 + R3 (both sticks clicked, in either order): a capture bundle (RequestCapture).
+          if (chord(SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) RequestCapture();
 #endif
-        // RB + Back (either order): the settings. LB + Back: the trainer page of the same menu.
-        if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER || button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ||
-            button == SDL_GAMEPAD_BUTTON_BACK) {
-          bool& held = button == SDL_GAMEPAD_BUTTON_BACK ? back : button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER ? rb : lb;
-          const bool was_held = held;
-          held = down;
-          if (down && !was_held) {
-            const bool back_pressed = button == SDL_GAMEPAD_BUTTON_BACK;
-            if (back_pressed ? rb : (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER && back)) menu::OnEscape();
-            else if (back_pressed ? lb : (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER && back)) menu::OnTrainerToggle();
-          }
-          break;
+          if (chord(kSettingsShoulder, kSettingsKey)) menu::OnEscape();
+          else if (chord(kTrainerShoulder, kTrainerKey)) menu::OnTrainerToggle();
         }
+        // The chord's buttons never move through the menu.
+        if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER ||
+            button == SDL_GAMEPAD_BUTTON_LEFT_STICK || button == SDL_GAMEPAD_BUTTON_RIGHT_STICK ||
+            button == SDL_GAMEPAD_BUTTON_BACK)
+          break;
         if (!menu::IsOpen()) break;
         if (button == SDL_GAMEPAD_BUTTON_EAST) {
           if (down) menu::OnEscape();

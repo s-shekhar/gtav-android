@@ -13,7 +13,6 @@
 
 #include <imgui.h>
 #include <rex/cvar.h>
-#include <rex/input/pad_remap.h>
 #include <rex/logging.h>
 
 #include <algorithm>
@@ -48,12 +47,6 @@ std::mutex g_input_mutex;
 std::vector<Input> g_input;
 std::atomic<bool> g_open{false};
 std::atomic<bool> g_trainer_page{false};  // the open menu shows the trainer, not the settings
-// While the menu is open the game does not see the pad: the D-pad and A that move through the menu
-// would also open the phone and sprint. (The menu itself reads the pad's events, not its state.)
-void SetOpen(bool open) {
-  g_open = open;
-  rex::input::SetPadMuted(open);
-}
 bool g_controls_open = false;
 std::mutex g_notice_mutex;
 std::string g_notice;
@@ -259,7 +252,7 @@ void Build(uint32_t fps, double frame_ms) {
   ImGui::SetNextWindowPos(ImVec2(40.0f * g_scale, 40.0f * g_scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSize(ImVec2(520.0f * g_scale, 0.0f), ImGuiCond_FirstUseEver);
   const bool trainer_page = g_trainer_page.load();
-  if (!ImGui::Begin(trainer_page ? "Trainer (LB + Back / B to close)" : "Settings (F1 / Esc / B to close)", &open,
+  if (!ImGui::Begin(trainer_page ? "Trainer (" GTAV_TRAINER_COMBO " / B to close)" : "Settings (F1 / Esc / B to close)", &open,
                     ImGuiWindowFlags_NoCollapse)) {
     ImGui::End();
     return;
@@ -271,9 +264,9 @@ void Build(uint32_t fps, double frame_ms) {
   if (trainer_page) {
     if (ImGui::Button("Back to settings")) g_trainer_page = false;
     trainer_menu::DrawContents();
-    ImGui::TextDisabled("Controller: LB + Back opens and closes this page; D-pad + A to select, B to close.");
+    ImGui::TextDisabled("Controller: " GTAV_TRAINER_COMBO " opens and closes this page; D-pad + A to select, B to close.");
     ImGui::End();
-    if (!open) SetOpen(false);
+    if (!open) g_open = false;
     return;
   }
   if (ImGui::Button("Trainer")) g_trainer_page = true;
@@ -603,7 +596,7 @@ void Build(uint32_t fps, double frame_ms) {
     accuracy();
     textures();
     shaders();
-    ImGui::TextDisabled("Controller: RB + Back opens and closes this menu; D-pad + A to change, B to close.");
+    ImGui::TextDisabled("Controller: " GTAV_SETTINGS_COMBO " opens and closes this menu; " GTAV_TRAINER_COMBO " the trainer; D-pad + A to change, B to close.");
   }
 #else
   presets();
@@ -651,22 +644,22 @@ void Build(uint32_t fps, double frame_ms) {
   bug_report();
   ImGui::Separator();
   check("Touch controls", "gtav_touch_controls", "The on-screen gamepad (hidden while a controller is connected).");
-  ImGui::TextDisabled("Controller: RB + Back opens/closes this menu; D-pad + A to change, B to close.");
+  ImGui::TextDisabled("Controller: " GTAV_SETTINGS_COMBO " opens/closes this menu; " GTAV_TRAINER_COMBO " the trainer; D-pad + A to change, B to close.");
 #endif
   if (changed) SaveSettings();
   ImGui::End();
 #if !GTAV_MENU_PHONE
   if (g_controls_open) controls::DrawWindow(&g_controls_open, g_scale);
 #endif
-  if (!open) SetOpen(false);
+  if (!open) g_open = false;
 }
 
 }  // namespace
 
 void OnEscape() {
   const bool was_open = g_open.load();
-  g_trainer_page = false;  // RB + Back, F1, Esc and the touch Menu button open the settings
-  SetOpen(!was_open);
+  g_trainer_page = false;  // the settings chord, F1, Esc and the touch Menu button open the settings
+  g_open = !was_open;
   if (!was_open) {
     std::lock_guard lock(g_input_mutex);
     g_input.clear();
@@ -674,10 +667,13 @@ void OnEscape() {
 }
 void OnTrainerToggle() {
   const bool was_open = g_open.load();
-  if (was_open && g_trainer_page) return SetOpen(false);
+  if (was_open && g_trainer_page) {
+    g_open = false;
+    return;
+  }
   g_trainer_page = true;
   if (!was_open) {
-    SetOpen(true);
+    g_open = true;
     std::lock_guard lock(g_input_mutex);
     g_input.clear();
   }

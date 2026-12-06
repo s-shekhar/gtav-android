@@ -20,11 +20,12 @@ bool Get(Toggle toggle);
 void Set(Toggle toggle, bool on);
 const char* Name(Toggle toggle);
 
-// One-shot requests; `arg` indexes Places() / Vehicles(), or is the wanted level.
+// One-shot requests; `arg` indexes Places() / Vehicles(), or is the wanted level, or the dollars to add.
 enum class Op : uint8_t {
   kHeal,
   kArmor,
   kSetWanted,
+  kAddMoney,
   kTeleportPlace,
   kTeleportWaypoint,
   kRepairVehicle,

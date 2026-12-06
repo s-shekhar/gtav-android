@@ -4,6 +4,7 @@
 // then the action does nothing and says so in the log).
 #include <rex/logging.h>
 
+#include <algorithm>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -39,6 +40,21 @@ constexpr uint32_t kHasModelLoaded = 0x82CF0A90;       // HAS_MODEL_LOADED(hash)
 constexpr uint32_t kModelNoLongerNeeded = 0x82CF0AE0;  // SET_MODEL_AS_NO_LONGER_NEEDED(hash)
 constexpr uint32_t kCreateVehicle = 0x82D5CBC8;        // CREATE_VEHICLE(model, x, y, z, heading, 1, 1)
 constexpr uint32_t kVehicleOnGround = 0x82D4E168;      // SET_VEHICLE_ON_GROUND_PROPERLY(vehicle)
+constexpr uint32_t kGetEntityModel = 0x82CB2690;       // GET_ENTITY_MODEL(entity)
+
+// The three playable characters' models and the stat that holds each one's cash (the hash of its name:
+// SP0 Michael, SP1 Franklin, SP2 Trevor).
+struct Character {
+  uint32_t model;
+  const char* name;
+  uint32_t cash_stat;
+};
+constexpr Character kCharacters[] = {
+    {Joaat("player_zero"), "Michael", Joaat("SP0_TOTAL_CASH")},
+    {Joaat("player_one"), "Franklin", Joaat("SP1_TOTAL_CASH")},
+    {Joaat("player_two"), "Trevor", Joaat("SP2_TOTAL_CASH")},
+};
+constexpr int64_t kMaxCash = 2147483647;  // a signed 32-bit stat
 
 constexpr uint32_t kMaxHealth = 200;
 constexpr uint32_t kMaxArmor = 100;
@@ -218,6 +234,33 @@ void RepairVehicle(const Env& e) {
   Say("Vehicle repaired");
 }
 
+// "$1,234,567"
+std::string Dollars(int64_t amount) {
+  std::string digits = std::to_string(amount), out;
+  for (size_t i = 0; i < digits.size(); ++i) {
+    if (i && (digits.size() - i) % 3 == 0) out += ',';
+    out += digits[i];
+  }
+  return "$" + out;
+}
+
+// Adds to the cash stat of the character being played (read, add, write back).
+void AddMoney(const Env& e, int dollars) {
+  const uint32_t model = e.Call(kGetEntityModel, {e.ped});
+  const Character* who = nullptr;
+  for (const Character& c : kCharacters)
+    if (c.model == model) who = &c;
+  if (!who) return Say("Money works while playing Michael, Franklin or Trevor");
+  const uint32_t out = ScratchWord(e.ctx);
+  Store32(e.base, out, 0);
+  uint32_t read = 0;
+  if (!e.Native("stat_get_int", {who->cash_stat, out, 0}, &read) || !(read & 0xFF))
+    return Say(std::string("Could not read ") + who->name + "'s cash");
+  const int64_t total = std::clamp<int64_t>(int64_t(int32_t(Load32(e.base, out))) + dollars, 0, kMaxCash);
+  if (!e.Native("stat_set_int", {who->cash_stat, uint32_t(total), 1})) return Say("Could not change the cash");
+  Say(std::string(who->name) + " now has " + Dollars(total));
+}
+
 void Run(const Env& e, const Request& request) {
   switch (request.op) {
     case Op::kHeal:
@@ -232,6 +275,7 @@ void Run(const Env& e, const Request& request) {
       e.Native("set_player_wanted_level_now", {player, 0});
       return Say(request.arg ? "Wanted level " + std::to_string(request.arg) : "Wanted level cleared");
     }
+    case Op::kAddMoney: return AddMoney(e, request.arg);
     case Op::kTeleportPlace: {
       const auto places = Places();
       if (request.arg < 0 || size_t(request.arg) >= places.size()) return;

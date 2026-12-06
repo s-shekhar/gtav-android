@@ -45,6 +45,13 @@ void DrawContents() {
     }
   }
 
+  if (ImGui::CollapsingHeader("Money")) {
+    ImGui::TextDisabled("Added to the character you are playing.");
+    Button("+ $10,000", tr::Op::kAddMoney, 10'000);
+    Button("+ $100,000", tr::Op::kAddMoney, 100'000);
+    Button("+ $1,000,000", tr::Op::kAddMoney, 1'000'000);
+  }
+
   if (ImGui::CollapsingHeader("Teleport")) {
     Button("To the map waypoint", tr::Op::kTeleportWaypoint);
     int index = 0;

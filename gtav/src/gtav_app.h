@@ -138,7 +138,7 @@ class GtavApp : public rex::ReXApp {
     gtav::StartVehicleContextPoll();  // keyboard/mouse: on-foot or vehicle layout (PC controls)
 #endif
 #ifdef __ANDROID__
-    // The settings menu (controller: RB + Back) takes the pad while open: the game sees no input.
+    // The settings menu (controller: see GTAV_SETTINGS_COMBO in native/menu.h) takes the pad while open: the game sees no input.
     if (auto* input = static_cast<rex::input::InputSystem*>(runtime() ? runtime()->input_system() : nullptr))
       input->SetActiveCallback([] { return !gtav::native::menu::IsOpen(); });
 #endif
