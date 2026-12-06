@@ -26,8 +26,10 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
@@ -149,43 +151,77 @@ public class SetupActivity extends Activity {
         return new File(getFilesDir(), "libgtav_game.so");
     }
 
-    /** Which libgtav_fast.so the game library was built against (it binds to its hooks). */
+    /** What the game library on this phone was built from (a "recipe" line; see gameCurrent). */
     private File gameInfo() {
         return new File(getFilesDir(), "game.txt");
     }
 
-    /** null when the built game library fits this APK, else what is wrong (for the status line). */
+    /**
+     * null when the built game library fits this APK, else what is wrong (for the status line). The rule is
+     * GameFit's: only a changed recipe asks for a new build (it used to ask whenever libgtav_fast.so differed at
+     * all, which was every update).
+     */
     private String gameCurrent() {
         if (!gameLib().exists() || !gameInfo().exists()) return "The game is not built yet.";
-        String shell = readShell(gameInfo());
-        String mine = sha256(new File(getApplicationInfo().nativeLibraryDir, "libgtav_fast.so"));
-        if (shell == null || !shell.equals(mine))
-            return "This app was updated: the game is built again (the game files stay).";
-        return null;
+        String recipe = assetLine("recipe.txt");
+        if (recipe == null) return "This app has no build recipe: the game is built again.";
+        switch (GameFit.of(recipe, infoValue(gameInfo(), "recipe "), infoValue(gameInfo(), "shell "), legacyShells())) {
+            case CURRENT:
+                return null;
+            case LEGACY:  // fits: record the recipe, so that the next update compares recipes, once
+                if (writeGameInfo(recipe) == null) return null;
+                // fall through (could not record it: build again rather than ask every time)
+            default:
+                return "This app builds the game differently: it is built again (the game files stay).";
+        }
     }
 
-    private static String readShell(File info) {
+    /** The value after `key` on a line of the game library's info file, or null. */
+    private static String infoValue(File info, String key) {
         try (BufferedReader r = new BufferedReader(new FileReader(info))) {
             String line;
             while ((line = r.readLine()) != null) {
-                if (line.startsWith("shell ")) return line.substring(6).trim();
+                if (line.startsWith(key)) return line.substring(key.length()).trim();
             }
         } catch (Exception e) {
-            Log.w(TAG, "pack.txt: " + e);
+            Log.w(TAG, "game.txt: " + e);
         }
         return null;
     }
 
-    private static String sha256(File f) {
-        try (InputStream in = new FileInputStream(f)) {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] buf = new byte[1 << 16];
-            for (int n; (n = in.read(buf)) > 0;) md.update(buf, 0, n);
-            StringBuilder sb = new StringBuilder();
-            for (byte b : md.digest()) sb.append(String.format("%02x", b));
-            return sb.toString();
+    /** The libgtav_fast.so hashes of the earlier apps whose game libraries fit (assets/legacy_shells.txt). */
+    private Set<String> legacyShells() {
+        Set<String> shells = new HashSet<>();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("legacy_shells.txt"), "UTF-8"))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.trim();
+                if (!line.isEmpty() && !line.startsWith("#")) shells.add(line);
+            }
         } catch (Exception e) {
+            Log.w(TAG, "legacy_shells.txt: " + e);
+        }
+        return shells;
+    }
+
+    /** The first line of an asset, or null. */
+    private String assetLine(String name) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open(name), "UTF-8"))) {
+            String line = r.readLine();
+            return line == null ? null : line.trim();
+        } catch (Exception e) {
+            Log.w(TAG, name + ": " + e);
             return null;
+        }
+    }
+
+    /** Records which recipe the game library on this phone was built from; null, or what went wrong. */
+    private String writeGameInfo(String recipe) {
+        try (OutputStream o = new FileOutputStream(gameInfo())) {
+            o.write(("gtav-recomp android game 2\nrecipe " + recipe + "\n").getBytes("UTF-8"));
+            return null;
+        } catch (Exception ex) {
+            return "Could not write " + gameInfo() + ": " + ex;
         }
     }
 
@@ -396,12 +432,10 @@ public class SetupActivity extends Activity {
         deleteTree(build);
         if (e != null) return e;
         gameLib().setReadOnly();
-        String shell = sha256(new File(tools, "libgtav_fast.so"));
-        try (OutputStream o = new FileOutputStream(gameInfo())) {
-            o.write(("gtav-recomp android game 1\nshell " + shell + "\n").getBytes("UTF-8"));
-        } catch (Exception ex) {
-            return "Could not write " + gameInfo() + ": " + ex;
-        }
+        String recipe = assetLine("recipe.txt");
+        if (recipe == null) return "This app has no build recipe.";
+        String failed = writeGameInfo(recipe);
+        if (failed != null) return failed;
         onLog("Game built.");
         return null;
     }

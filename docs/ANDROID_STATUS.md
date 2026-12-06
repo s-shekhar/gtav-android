@@ -658,3 +658,18 @@ wait no longer spins (poll sentinel woke it), controller pumping rate-limited.
   tools/native/count_squares.py, tools/android/walk_squares.sh --ab (live A/B in one walk).
 - Final sustained run (cool start to 44 C battery, GPU 317-492 MHz): 24-36 fps, mostly 26-35.
 - Measured off: load-op clears, record thread, coarse shading (available as cvars).
+
+## When does the phone build the game again?
+
+The game library (`libgtav_game.so`, an hour of codegen and compiling on the phone) is made from a
+**recipe**: the function list, the partition, the freestanding sources, the hook and export lists and the
+compiler headers in the build kit. `tools/android/make_kit.sh` hashes them into `assets/recipe.txt`; the
+setup screen records the recipe in `files/game.txt` after a build and builds again only when an APK's recipe
+differs (`GameFit`, tested by `tools/android/test/GameFitTest.java`).
+
+A change to the shell alone (menu, trainer, renderer, `libgtav_fast.so`) that keeps the hook list does not
+change the recipe, so an update installs over the game with no rebuild. Before this the setup screen compared
+the hash of `libgtav_fast.so`, which differs on every build, so every update rebuilt the game.
+`tools/android/legacy_shells.txt` lists the shells of those older apps (same hooks); a library built by one
+of them is accepted once and the recipe recorded. Adding or removing a hook (`REX_EXTERN`/`REX_HOOK`) changes
+`android/interface/`, hence the recipe, hence one rebuild: that is the case it is for.

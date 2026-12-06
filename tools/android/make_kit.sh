@@ -7,6 +7,7 @@
 #   tools/game_dll/expected.txt                                  sizes + SHA-256 only
 #   tools/game_dll/fs/                                           freestanding pch, layout check, shims
 #   android/interface/                                           hook names + export list (names only)
+#   (beside the zip: recipe.txt, the hash of the game library's inputs; see below)
 #   android/include/simde/                                       simde (MIT)
 #   android/clang/include/                                       clang's own headers (Apache-2.0 + LLVM exception)
 #   tools/shader_common.h                                        XenosRecomp's header (MIT) with the Adreno edits
@@ -48,6 +49,14 @@ mkdir -p "$K/LICENSES"
 cp "$R/rexglue-sdk/thirdparty/simde/COPYING" "$K/LICENSES/simde.txt"
 cp "$R/build/android-llvm/llvm-project-19.1.5.src/llvm/LICENSE.TXT" "$K/LICENSES/LLVM.txt"
 cp "$R/thirdparty/XenosRecomp/LICENSE.md" "$K/LICENSES/XenosRecomp.md"
+# The recipe: a hash of everything the player's game library is built from (the function list, the partition,
+# the freestanding sources, the hook and export lists and the compiler headers), not of the shell it runs with.
+# The setup screen rebuilds the game library when this changes and only then: a new shell (menu, trainer,
+# renderer) that keeps the hook list keeps the library valid. Content only, so it does not depend on file
+# times or the host.
+RECIPE=$(cd "$K" && find tools/game_dll android -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 |
+         shasum -a 256 | cut -d' ' -f1)
+echo "$RECIPE" > "$(dirname "$OUT")/recipe.txt"
 rm -f "$OUT"
 (cd "$K" && zip -q -X -r "$OUT" .)
-echo "kit: $OUT ($(du -h "$OUT" | cut -f1), $(unzip -l "$OUT" | tail -1 | awk '{print $2}') files)"
+echo "kit: $OUT, recipe $RECIPE ($(du -h "$OUT" | cut -f1), $(unzip -l "$OUT" | tail -1 | awk '{print $2}') files)"

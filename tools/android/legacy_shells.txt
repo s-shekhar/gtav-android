@@ -1,0 +1,13 @@
+# SHA-256 of the libgtav_fast.so of every APK built before the setup screen compared recipes (it compared this
+# file's hash, so every new shell rebuilt the game). All of them define the same 57 hooks and need the same
+# imports, so a game library built by any of them fits a recipe built from the same sources: the setup screen
+# accepts one of these once (and records the recipe instead) rather than building the game again.
+b6b2f5b0b55764166bdf427d276e06e254a89489dadf6d2272de9624955542eb
+05f03d5fe8c6b4b92da7725c8a3150efd7b5d4517737f7c3119d920b95118774
+d251d4ef28dd5628d5357ca3b06c0e71dd9dc49bff282c274d223e3606223eba
+b4c651680445e8e2332812047059205b6e9f5e833981ca5dd0c08aca181520f2
+499e7641f813e2f919be150fb5a725e3de678db1a14e2f7595833b08e2faf79f
+c19e8367878c6568c77dea47bb45a5544fd9d6fc9ae7bcd864d0416b2efe466a
+ddf976e836f15204a7568175c4891f54bb827083745c63318e02af4ac95ded8c
+ddbb73e48c502940a3c8581338d467c11bffabc1f62550c75c1ac1a088657214
+56f463fc9d9781cff97a8ad76136548b6fa49b9c3f1302a528aad45675bf4e68

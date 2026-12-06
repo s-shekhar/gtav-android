@@ -51,6 +51,7 @@ if [ "${RELEASE:-0}" = 1 ]; then
   done
   mkdir -p assets
   "$ROOT/tools/android/make_kit.sh" "$OUT/assets/kit.zip"
+  cp "$ROOT/tools/android/legacy_shells.txt" "$OUT/assets/legacy_shells.txt"
   ASSETS=(-A "$OUT/assets")
 fi
 # Launcher icon: tools/android/app/res/mipmap-*/ic_launcher.png (any density, xxxhdpi 192x192 is the
