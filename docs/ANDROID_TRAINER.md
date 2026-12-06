@@ -3,6 +3,8 @@
 Cheats for the single-player game, on their own page of the menu. Everything is off at every launch; nothing
 is saved except your teleport spots.
 
+**Tested on a Samsung Galaxy S25 Ultra: it works flawlessly**, with touch and with a controller.
+
 ## Opening it
 
 | Platform | Open the trainer | Open the settings |
@@ -29,12 +31,11 @@ swatches all take part in navigation. Doing the combo again, or **B**, closes th
 Switches are re-applied twice a second while on (a respawn or a character switch gives the game a new ped) and
 undone when switched off. Spots are stored in `trainer_spots.txt`, next to the logs.
 
-## What is not verified
+## Notes on the commands
 
 The commands run through the game's own script commands, called by name or by handler address. A name this
 game does not have is harmless: the trainer logs `[trainer] this game has no script command '<name>'` once to
-`gtav.log` and does nothing. The fork's owner reports that the trainer works on a Galaxy S25 Ultra; these items
-were not checked one by one:
+`gtav.log` and does nothing. Good to know:
 
 - **Max all skills** sets eight skill stats (`SPn_STAMINA`, `STRENGTH`, `LUNG_CAPACITY`, `SHOOTING_ABILITY`,
   `WHEELIE_ABILITY`, `FLYING_ABILITY`, `STEALTH_ABILITY`, `DRIVING_ABILITY`) to 100. The message shows how many

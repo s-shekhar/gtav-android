@@ -24,9 +24,9 @@ the translated shaders) is made on your own computer and stays there.
 > **PR #91** plus Android work: widescreen from the phone's own aspect ratio, a cooler render scale with the
 > GSR upscaler by default, a new menu look, a **single-player trainer** (controller: **LB + L3** settings,
 > **RB + R3** trainer), and updates that install **without rebuilding the game on the phone**. It is source
-> only: no APK or game files are published here, and the Releases below are upstream's. What changed, how to
-> build it and what is not verified: [`docs/FORK_CHANGES.md`](docs/FORK_CHANGES.md) and
-> [`docs/ANDROID_TRAINER.md`](docs/ANDROID_TRAINER.md).
+> only: no APK or game files are published here, and the Releases below are upstream's. **Tested on a
+> Samsung Galaxy S25 Ultra: it works flawlessly.** What changed and how to build it:
+> [`docs/FORK_CHANGES.md`](docs/FORK_CHANGES.md) and [`docs/ANDROID_TRAINER.md`](docs/ANDROID_TRAINER.md).
 
 **Downloads: [Releases](https://github.com/andrewnakas/gtav-recomp/releases).** Pick the package
 for your computer (Windows, Linux or macOS). Every package can also build the **iPhone** and

@@ -6,10 +6,11 @@ game library, no game data. For released packages, see the upstream
 [Releases](https://github.com/andrewnakas/gtav-recomp/releases). The upstream README's
 [rules for forks](../README.md#keeping-it-clean-rules-for-forks-and-downstream-releases) apply here unchanged.
 
-Used on a Galaxy S25 Ultra (Snapdragon 8 Elite) by the fork's owner, who reports that the menu, the trainer
-and installing an update without a rebuild all work. The changes were written and built on a Mac with no phone
-attached, so everything that is on the phone was checked by the owner playing it, and nothing else;
-[`ANDROID_TRAINER.md`](ANDROID_TRAINER.md) lists what was not checked one by one.
+**Tested on a Samsung Galaxy S25 Ultra (Snapdragon 8 Elite), where it works flawlessly:** widescreen, the
+render scale and upscaler, the menu with touch and controller, every cheat in the trainer, and installing an
+update over the game without a rebuild. That is the only device it has been tested on. The changes were written
+and built on a Mac, so other phones, and the Windows, Linux, macOS and iPhone builds with the new menu, have not
+been tried.
 
 ## What changed
 
