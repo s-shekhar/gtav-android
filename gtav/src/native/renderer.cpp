@@ -141,7 +141,7 @@ REXCVAR_DEFINE_BOOL(gtav_native_ambient_bars, true, "GTAV",
                     "(false: black bars)");
 REXCVAR_DEFINE_INT32(gtav_native_ambient_brightness, 45, "GTAV",
                      "Phones: brightness of the --gtav_native_ambient_bars fill, in percent of the frame's");
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+#if (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__ANDROID__)
 #define GTAV_UPSCALER_DEFAULT 2  // GSR 1: sharp at about bilinear's cost (cooler than MetalFX Spatial)
 #else
 #define GTAV_UPSCALER_DEFAULT 1
